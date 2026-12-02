@@ -382,6 +382,8 @@ else {
         store = new NoteStore(picked.filePaths[0]);
       }
       settings.notesDir = store.root;
+      // Let macOS finish folder-access prompts without blocking its UI thread.
+      await fs.promises.readdir(store.root);
       atomicWrite(settingsFile, JSON.stringify(settings, null, 2));
       currentDay = activeDate = noteDay(now());
       draftStore = new DraftStore(store.root);

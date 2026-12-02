@@ -67,8 +67,8 @@ function setupCapture() {
         ),
       });
       if (current.mode === "copy") await writeImage(image);
-      else createPin(image, "截图");
       restore(current);
+      if (current.mode === "pin") createPin(image, "截图");
       current.onResult(
         current.mode === "copy"
           ? "截图已复制到剪贴板"

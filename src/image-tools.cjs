@@ -101,7 +101,10 @@ function createPin(image, name) {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.on("closed", () => pins.delete(id));
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    win.show();
+    win.setAlwaysOnTop(true, "floating");
+  });
   win.loadFile(pinPage);
 }
 function setupPins() {
