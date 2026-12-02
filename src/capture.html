@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src data:; style-src 'self'; script-src 'self'; connect-src 'none'"
+    />
+    <title>框选截图</title>
+    <link rel="stylesheet" href="capture.css" />
+  </head>
+  <body>
+    <img id="screen" alt="当前屏幕" />
+    <div id="selection"></div>
+    <div id="hint" role="status">正在准备截图…</div>
+    <script src="capture.js"></script>
+  </body>
+</html>

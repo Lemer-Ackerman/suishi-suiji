@@ -1,7 +1,7 @@
 // Run only on disposable GitHub-hosted runners; never writes personal notes.
 if (!process.env.CI)
   throw new Error("Packaged smoke test requires a disposable CI runner.");
-const { _electron: electron } = require("@playwright/test");
+const { _electron: electron, expect } = require("@playwright/test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -131,8 +131,53 @@ const { parseEntries } = require("../src/entries.cjs");
     await page.waitForFunction(() =>
       document.querySelector("#settings-status").textContent.includes("已关闭"),
     );
+    await page.locator("#close-settings").click();
+    const imageData = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 900;
+      c.height = 180;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, 900, 180);
+      ctx.fillStyle = "black";
+      ctx.font = "48px sans-serif";
+      ctx.fillText("Offline screenshot 12345", 30, 100);
+      return c.toDataURL();
+    });
+    await app.evaluate(
+      async ({ clipboard, ClipboardItem, nativeImage }, data) => {
+        await clipboard.write([
+          new ClipboardItem({
+            "image/png": new Blob(
+              [new Uint8Array(nativeImage.createFromDataURL(data).toPNG())],
+              { type: "image/png" },
+            ),
+          }),
+        ]);
+      },
+      imageData,
+    );
+    await page.locator("#paste-image").click();
+    await expect(page.locator("#attachment-drafts img")).toHaveCount(1);
+    await page.locator("#send").click();
+    await expect(page.locator(".entry-files img")).toHaveJSProperty(
+      "naturalWidth",
+      900,
+    );
+    await page.locator(".file-open").click();
+    await page.locator("#image-ocr").click();
+    await expect(page.locator("#ocr-result")).toBeVisible({ timeout: 90000 });
+    assert.match(
+      await page.locator("#ocr-text").inputValue(),
+      /Offline\s+screenshot\s+12345/i,
+    );
+    const pinReady = app.waitForEvent("window");
+    await page.locator("#image-pin").click();
+    const pin = await pinReady;
+    await expect(pin.locator("#picture")).toHaveJSProperty("naturalWidth", 900);
+    await pin.locator("#close").click();
     console.log(
-      "Installed app launched, saved and edited timestamped records, and enabled/disabled startup.",
+      "Installed app saved/edited notes, toggled startup, pasted/pinned images and recognized text with bundled offline OCR.",
     );
   } finally {
     await app.close();

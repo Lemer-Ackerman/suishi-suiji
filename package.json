@@ -1,7 +1,7 @@
 {
   "name": "suishi-suiji",
   "productName": "随时 · 随记",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "随时 · 随记：置顶的聊天式桌面记事本，随时记录，自动保存。",
   "author": "Lemer-Ackerman",
   "private": true,
@@ -9,16 +9,16 @@
   "main": "src/main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.cjs",
+    "test": "node --test test/core.test.cjs test/attachments.test.cjs",
     "test:e2e": "playwright test",
-    "check": "node --check src/main.cjs && node --check src/renderer.js && node --check src/core.cjs && node --check src/preload.cjs && node --check src/entries.cjs && node --check src/startup.cjs && node --check src/security.cjs",
+    "check": "node scripts/check.cjs",
     "pack:mac": "electron-builder --mac --publish never",
     "pack:win": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "electron": "45.4.1",
-    "electron-builder": "26.18.0",
-    "@playwright/test": "1.65.1"
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "com.lemer.daynote",
@@ -73,6 +73,14 @@
     },
     "portable": {
       "artifactName": "Suishi-Suiji-${version}-win-${arch}-portable.${ext}"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/**/*"
+    ]
+  },
+  "dependencies": {
+    "@tesseract.js-data/chi_sim": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "tesseract.js": "7.0.0"
   }
 }

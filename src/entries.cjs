@@ -1,4 +1,5 @@
 const { createHash, randomUUID } = require("node:crypto");
+const ATTACHMENTS = "[[suishi-attachments:v1:";
 const HEADER =
   /^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}|未标注时间) \[([a-f0-9-]{36})\]$/;
 function timestamp(date) {
@@ -14,10 +15,17 @@ function serializeEntries(entries) {
       const text = entry.text
         .split("\n")
         .map((line) =>
-          line.startsWith("\\") || HEADER.test(line) ? `\\${line}` : line,
+          line.startsWith("\\") ||
+          HEADER.test(line) ||
+          line.startsWith(ATTACHMENTS)
+            ? `\\${line}`
+            : line,
         )
         .join("\n");
-      return `## ${entry.time || "未标注时间"} [${entry.id}]\n${text}`;
+      const metadata = entry.attachments?.length
+        ? `${ATTACHMENTS}${Buffer.from(JSON.stringify(entry.attachments)).toString("base64")}]]\n`
+        : "";
+      return `## ${entry.time || "未标注时间"} [${entry.id}]\n${metadata}${text}`;
     })
     .join("\n\n");
 }
@@ -40,10 +48,26 @@ function parseEntries(raw) {
   const finish = (separator) => {
     if (!current) return;
     if (separator && body.at(-1) === "") body.pop();
+    if (body[0]?.startsWith(ATTACHMENTS) && body[0].endsWith("]]")) {
+      try {
+        const ids = JSON.parse(
+          Buffer.from(body[0].slice(ATTACHMENTS.length, -2), "base64").toString(
+            "utf8",
+          ),
+        );
+        const { attachmentIds } = require("./attachments.cjs");
+        current.attachments = attachmentIds(ids);
+        body.shift();
+      } catch {
+        /* Preserve unrecognized metadata as text. */
+      }
+    }
     current.text = body
       .map((line) =>
         line.startsWith("\\") &&
-        (line[1] === "\\" || HEADER.test(line.slice(1)))
+        (line[1] === "\\" ||
+          HEADER.test(line.slice(1)) ||
+          line.slice(1).startsWith(ATTACHMENTS))
           ? line.slice(1)
           : line,
       )

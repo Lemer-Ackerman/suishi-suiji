@@ -408,3 +408,294 @@ test("edit remains tied to its original date across rollover and refuses stale o
   expect(result.error).toContain("已在别处修改");
   expect(readEntries(file)).toEqual(["凌晨后改昨天的记录"]);
 });
+
+test("image and file attachments survive source removal, drafts, restart and folder migration", async () => {
+  const imagePath = path.join(root, "测试图片.png"),
+    filePath = path.join(root, "测试文件.txt");
+  const imageData = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 600;
+    c.height = 180;
+    const x = c.getContext("2d");
+    x.fillStyle = "white";
+    x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "black";
+    x.font = "36px sans-serif";
+    x.fillText("Hello screenshot 123", 20, 70);
+    return c.toDataURL();
+  });
+  fs.writeFileSync(imagePath, Buffer.from(imageData.split(",")[1], "base64"));
+  fs.writeFileSync(filePath, "附件内容不能丢失");
+  await app.evaluate(
+    ({ dialog }, files) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: files,
+      });
+    },
+    [imagePath, filePath],
+  );
+  await page
+    .getByRole("button", { name: "添加图片或文件", exact: true })
+    .click();
+  await expect(page.locator("#attachment-drafts .file-card")).toHaveCount(2);
+  await expect(page.locator("#send")).toBeEnabled();
+  expect(fs.existsSync(path.join(root, "notes", "2026-11-18.txt"))).toBe(false);
+  fs.unlinkSync(imagePath);
+  fs.unlinkSync(filePath);
+  await app.close();
+  app = null;
+  await launch();
+  await expect(page.locator("#attachment-drafts .file-card")).toHaveCount(2);
+  await page.locator("#send").click();
+  await expect(page.locator("#attachment-drafts")).toBeHidden();
+  await expect(page.locator(".entry-files .file-card")).toHaveCount(2);
+  await expect(page.locator(".entry-files img")).toHaveJSProperty(
+    "naturalWidth",
+    600,
+  );
+  const entry = parseEntries(
+    fs.readFileSync(path.join(root, "notes", "2026-11-18.txt"), "utf8"),
+  )[0];
+  expect(entry.text).toBe("");
+  expect(entry.attachments).toHaveLength(2);
+  await page.getByRole("button", { name: "编辑这条记录", exact: true }).click();
+  await page.locator("#edit-text").fill("补充说明");
+  await page.locator("#save-edit").click();
+  await expect(page.locator("#edit-dialog")).toBeHidden();
+  const target = path.join(root, "relocated");
+  fs.mkdirSync(target);
+  await app.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+  }, target);
+  await menu("settings");
+  await page.locator("#change-folder").click();
+  await expect(page.locator("#folder-path")).toHaveText(target);
+  await page.locator("#close-settings").click();
+  const { AttachmentStore } = require("../src/attachments.cjs");
+  const assets = new AttachmentStore(target);
+  expect(fs.readFileSync(assets.file(entry.attachments[1]), "utf8")).toBe(
+    "附件内容不能丢失",
+  );
+  await app.close();
+  app = null;
+  await launch();
+  await expect(page.locator(".entry-files .file-card")).toHaveCount(2);
+  await expect(page.locator(".entry-files img")).toHaveJSProperty(
+    "naturalWidth",
+    600,
+  );
+});
+
+test("pasted screenshot pins above other windows and extracts real text offline", async () => {
+  test.setTimeout(120000);
+  const image = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 1000;
+    c.height = 300;
+    const x = c.getContext("2d");
+    x.fillStyle = "white";
+    x.fillRect(0, 0, 1000, 300);
+    x.fillStyle = "black";
+    x.font = "bold 48px sans-serif";
+    x.fillText("Hello Screenshot 12345", 40, 90);
+    x.font = "48px sans-serif";
+    x.fillText("随时记录 保存图片", 40, 190);
+    return c.toDataURL();
+  });
+  await app.evaluate(
+    async ({ clipboard, ClipboardItem, nativeImage }, data) => {
+      await clipboard.write([
+        new ClipboardItem({
+          "image/png": new Blob(
+            [new Uint8Array(nativeImage.createFromDataURL(data).toPNG())],
+            { type: "image/png" },
+          ),
+        }),
+      ]);
+    },
+    image,
+  );
+  await page.getByRole("button", { name: "粘贴截图", exact: true }).click();
+  await expect(page.locator("#attachment-drafts img")).toHaveCount(1);
+  await page.locator("#send").click();
+  await expect(page.locator(".entry-files img")).toHaveCount(1);
+  await page.locator(".file-open").click();
+  await expect(page.locator("#image-dialog")).toBeVisible();
+  const pinPromise = app.waitForEvent("window");
+  await page.locator("#image-pin").click();
+  const pin = await pinPromise;
+  await expect(pin.locator("#picture")).toHaveJSProperty("naturalWidth", 1000);
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().every((w) => w.isAlwaysOnTop()),
+    ),
+  ).toBe(true);
+  await page.locator("#close-image").click();
+  await menu("hide");
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.getTitle().startsWith("贴图"))
+        .isVisible(),
+    ),
+  ).toBe(true);
+  await pin.locator("#ocr").click();
+  await expect(pin.locator("#status")).not.toContainText("正在", {
+    timeout: 90000,
+  });
+  await expect(pin.locator("#result")).toBeVisible({ timeout: 5000 });
+  const text = await pin.locator("#text").inputValue();
+  expect(text).toMatch(/Hello\s+Screenshot\s+12345/i);
+  await pin.locator("#copy-text").click();
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
+    text,
+  );
+  await pin.locator("#dismiss").click();
+  await pin.locator("#close").click();
+  await app.evaluate(({ app }) => app.emit("activate"));
+  await page.locator(".file-open").click();
+  await page.locator("#image-ocr").click();
+  await expect(page.locator("#ocr-result")).toBeVisible({ timeout: 90000 });
+  expect(await page.locator("#ocr-text").inputValue()).toMatch(
+    /Hello\s+Screenshot\s+12345/i,
+  );
+  await page.locator("#ocr-insert").click();
+  await expect(page.locator("#editor")).toHaveValue(/Hello/);
+  await expect(page.locator("#compose-help")).toContainText("草稿已保存");
+});
+
+test("capture shortcuts persist, crop to clipboard, pin and cancel without changing notes", async () => {
+  const screenshot = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 1200;
+    c.height = 800;
+    const x = c.getContext("2d");
+    x.fillStyle = "#25a68a";
+    x.fillRect(0, 0, c.width, c.height);
+    return c.toDataURL();
+  });
+  // Only screen acquisition is simulated; real overlay, selection, clipboard and pin are exercised.
+  await app.evaluate(
+    (
+      {
+        desktopCapturer,
+        screen,
+        nativeImage,
+        systemPreferences,
+        globalShortcut,
+      },
+      data,
+    ) => {
+      const display = screen.getPrimaryDisplay();
+      screen.getAllDisplays = () => [display];
+      desktopCapturer.getSources = async () => [
+        {
+          display_id: String(display.id),
+          thumbnail: nativeImage.createFromDataURL(data),
+        },
+      ];
+      systemPreferences.getMediaAccessStatus = () => "granted";
+      global.__captureCallbacks = {};
+      const register = globalShortcut.register.bind(globalShortcut);
+      globalShortcut.register = (key, callback) => {
+        global.__captureCallbacks[key] = callback;
+        return register(key, callback);
+      };
+    },
+    screenshot,
+  );
+  await menu("settings");
+  await page.locator("#capture-shortcut-input").press("Control+Alt+K");
+  await page.locator("#pin-capture-shortcut-input").press("Control+Alt+J");
+  await page.locator("#save-capture-shortcuts").click();
+  await expect(page.locator("#settings-status")).toHaveText("截图快捷键已保存");
+  const settings = JSON.parse(
+    fs.readFileSync(path.join(root, "settings.json"), "utf8"),
+  );
+  expect(settings.captureShortcut).toBe("Control+Alt+K");
+  expect(settings.pinCaptureShortcut).toBe("Control+Alt+J");
+  expect(
+    await app.evaluate(({ globalShortcut }) =>
+      globalShortcut.isRegistered("Control+Alt+K"),
+    ),
+  ).toBe(true);
+  const conflict = await page.evaluate(() =>
+    window.daynote.call("capture-shortcut", {
+      key: "captureShortcut",
+      shortcut: "Shift+Space",
+    }),
+  );
+  expect(conflict.ok).toBe(false);
+  await page.locator("#close-settings").click();
+  async function start(key) {
+    const opened = app.waitForEvent("window");
+    await app.evaluate((_, key) => global.__captureCallbacks[key](), key);
+    const overlay = await opened;
+    await expect(overlay.locator("#hint")).toContainText("拖动框选");
+    return overlay;
+  }
+  async function select(overlay) {
+    await overlay.mouse.move(100, 100);
+    await overlay.mouse.down();
+    await overlay.mouse.move(300, 250);
+    await overlay.mouse.up();
+  }
+  let overlay = await start("Control+Alt+K");
+  const closed = overlay.waitForEvent("close");
+  await select(overlay);
+  await closed;
+  const size = await app.evaluate(async ({ clipboard, nativeImage }) => {
+    for (const item of await clipboard.read())
+      if (item.types.includes("image/png"))
+        return nativeImage
+          .createFromBuffer(
+            Buffer.from(await (await item.getType("image/png")).arrayBuffer()),
+          )
+          .getSize();
+  });
+  const bounds = await app.evaluate(
+    ({ screen }) => screen.getPrimaryDisplay().bounds,
+  );
+  expect(size.width).toBe(Math.round((200 * 1200) / bounds.width));
+  expect(size.height).toBe(Math.round((150 * 800) / bounds.height));
+  overlay = await start("Control+Alt+J");
+  const pinned = app.waitForEvent("window");
+  await select(overlay);
+  const pin = await pinned;
+  await expect(pin.locator("#picture")).toHaveJSProperty(
+    "naturalWidth",
+    size.width,
+  );
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.getTitle().startsWith("贴图"))
+        .isAlwaysOnTop(),
+    ),
+  ).toBe(true);
+  await pin.locator("#close").click();
+  await app.evaluate(({ clipboard }) =>
+    clipboard.writeText("取消截图不要改变剪贴板"),
+  );
+  overlay = await start("Control+Alt+K");
+  const canceled = overlay.waitForEvent("close");
+  await overlay.keyboard.down("Escape").catch((error) => {
+    if (!overlay.isClosed()) throw error;
+  });
+  await canceled;
+  await page.keyboard.up("Escape");
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
+    "取消截图不要改变剪贴板",
+  );
+  expect(
+    fs.readdirSync(path.join(root, "notes")).filter((n) => n.endsWith(".txt")),
+  ).toEqual([]);
+  await app.close();
+  app = null;
+  await launch();
+  await menu("settings");
+  await expect(page.locator("#capture-shortcut-input")).toHaveValue(
+    "Ctrl + Alt + K",
+  );
+});

@@ -1,0 +1,111 @@
+:root {
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: #35422e;
+  background: #f8f7f3;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+header {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  gap: 2px;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+#name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+button {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 5px 8px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+button:hover {
+  background: #e5eddf;
+}
+button:focus-visible {
+  outline: 2px solid #55745b;
+}
+main {
+  overflow: auto;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: #ecefe8;
+}
+#picture {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+#status {
+  position: absolute;
+  bottom: 0;
+  background: #35422e;
+  color: white;
+  padding: 10px;
+  width: 100%;
+  margin: 0;
+}
+dialog {
+  width: calc(100% - 24px);
+  max-height: calc(100% - 20px);
+  border: 1px solid #c8d5c0;
+  border-radius: 12px;
+  background: #fcfdf9;
+  color: inherit;
+  padding: 14px;
+}
+dialog h2 {
+  font-size: 15px;
+  margin-top: 0;
+}
+dialog textarea {
+  width: 100%;
+  height: 45vh;
+  min-height: 70px;
+  max-height: calc(100vh - 170px);
+  resize: none;
+  border: 1px solid #c8d5c0;
+  border-radius: 6px;
+  padding: 8px;
+  font: inherit;
+}
+dialog p {
+  font-size: 11px;
+  color: #7b8974;
+}
+dialog div {
+  text-align: right;
+}
+dialog::backdrop {
+  background: #20302455;
+}
+button:disabled {
+  opacity: 0.4;
+}

@@ -338,7 +338,8 @@ dialog p {
   font-weight: 550;
   margin: 18px 0 10px;
 }
-#shortcut-input {
+#shortcut-input,
+.shortcut-field {
   width: 100%;
   background: #fff;
   border: 1px solid #dce3d4;
@@ -542,4 +543,149 @@ dialog p {
   border-radius: 50%;
   bottom: 3px;
   left: calc(50% - 2.5px);
+}
+#composer-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 20px;
+  flex-shrink: 0;
+}
+#attachment-hint {
+  font-size: 10px;
+  color: var(--muted);
+  margin-left: 3px;
+}
+#attachment-drafts {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  max-height: 128px;
+  margin: 6px 20px;
+  flex-shrink: 0;
+  padding: 3px;
+}
+#attachment-drafts[hidden] {
+  display: none;
+}
+.file-card {
+  position: relative;
+  border: 1px solid #dce5d6;
+  border-radius: 11px;
+  background: #f1f5ec;
+  overflow: hidden;
+  max-width: 100%;
+}
+.file-open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  text-align: left;
+}
+.file-open img {
+  max-width: 100%;
+  width: 260px;
+  max-height: 250px;
+  object-fit: contain;
+  border-radius: 7px;
+  background: #fff;
+}
+.file-name {
+  max-width: 100%;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-open small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.file-symbol {
+  font-size: 24px;
+  color: var(--green);
+}
+.entry-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 94%;
+  margin-top: 7px;
+}
+.entry-files .file-card {
+  max-width: 280px;
+  min-width: 140px;
+}
+#attachment-drafts .file-card {
+  flex-shrink: 0;
+  width: 132px;
+}
+#attachment-drafts img {
+  height: 55px;
+  width: 100%;
+  object-fit: cover;
+}
+#attachment-drafts .file-open {
+  padding: 6px 22px 6px 6px;
+}
+.remove-file {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  font-size: 17px;
+}
+#image-dialog {
+  width: min(500px, calc(100vw - 30px));
+}
+#image-title {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#image-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 38vh;
+  margin: auto;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.image-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+}
+#image-status {
+  color: var(--green);
+}
+#ocr-text {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #dce3d4;
+  border-radius: 8px;
+  padding: 10px;
+  color: var(--ink);
+  background: #fff;
+  line-height: 1.6;
+  max-height: 35vh;
+}
+#ocr-result label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+#settings-dialog {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.shortcut-field {
+  margin-bottom: 12px;
 }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: suishi-asset:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>随时 · 随记</title>
     <link rel="stylesheet" href="styles.css" />
@@ -38,12 +38,44 @@
       <button id="copy-all">复制当天全部记录</button
       ><button id="delete-all" class="danger">删除当天全部记录</button>
       <div class="menu-line"></div>
+      <button id="capture-copy">
+        <span>截图到剪贴板</span><small id="capture-copy-hint"></small>
+      </button>
+      <button id="capture-pin">
+        <span>截图置顶桌面</span><small id="capture-pin-hint"></small>
+      </button>
       <button id="hide">
         <span>隐藏窗口</span><small id="shortcut-hint">Shift + Space</small>
       </button>
     </div>
     <main id="messages" aria-label="已发送的记录" aria-live="polite"></main>
     <div id="empty-state" hidden><span>把此刻，留在这里。</span></div>
+    <div id="attachment-drafts" aria-label="待发送的附件" hidden></div>
+    <div id="composer-toolbar">
+      <button
+        id="attach-file"
+        class="icon-button"
+        type="button"
+        title="添加图片或文件"
+        aria-label="添加图片或文件"
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9 M6 14l8-8" />
+        </svg>
+      </button>
+      <button
+        id="paste-image"
+        class="icon-button"
+        type="button"
+        title="粘贴截图"
+        aria-label="粘贴截图"
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="M8 4H4v16h16V4h-4 M8 2h8v4H8z M7 16l4-5 3 3 3-2" />
+        </svg>
+      </button>
+      <span id="attachment-hint">可拖入文件，或粘贴截图</span>
+    </div>
     <form id="composer">
       <label for="editor" class="sr-only">输入记事内容</label
       ><textarea
@@ -64,6 +96,30 @@
       </button>
     </form>
     <p id="compose-help">Enter 发送 <span>·</span> Shift + Enter 换行</p>
+    <dialog id="image-dialog" aria-labelledby="image-title">
+      <div class="dialog-heading">
+        <h2 id="image-title">图片</h2>
+        <button id="close-image" class="icon-button" aria-label="关闭图片">
+          ×
+        </button>
+      </div>
+      <img id="image-preview" alt="图片预览" />
+      <div class="image-actions">
+        <button id="image-pin" class="primary">贴到屏幕</button
+        ><button id="image-copy" class="secondary">复制图片</button
+        ><button id="image-ocr" class="secondary">提取文字</button>
+      </div>
+      <p id="image-status" role="status"></p>
+      <section id="ocr-result" hidden>
+        <label for="ocr-text">识别结果</label
+        ><textarea id="ocr-text" rows="6"></textarea>
+        <p class="muted">本地识别，可检查并修正文字。</p>
+        <div class="image-actions">
+          <button id="ocr-copy" class="secondary">复制文字</button
+          ><button id="ocr-insert" class="primary">放入输入框</button>
+        </div>
+      </section>
+    </dialog>
     <dialog id="calendar-dialog">
       <div class="dialog-heading">
         <h2>翻看往日</h2>
@@ -136,6 +192,36 @@
         <button id="reset-shortcut" class="text-button">
           恢复 Shift + 空格</button
         ><button id="save-shortcut" class="primary">保存快捷键</button>
+      </div>
+      <div class="settings-divider"></div>
+      <label for="capture-shortcut-input" class="field-label"
+        >截图 → 剪贴板快捷键</label
+      >
+      <input
+        id="capture-shortcut-input"
+        class="shortcut-field"
+        readonly
+        placeholder="点击后按组合键"
+      />
+      <label for="pin-capture-shortcut-input" class="field-label"
+        >截图 → 桌面置顶快捷键</label
+      >
+      <input
+        id="pin-capture-shortcut-input"
+        class="shortcut-field"
+        readonly
+        placeholder="点击后按组合键"
+      />
+      <p class="muted">
+        Mac 使用 Control + Option。框选后松开鼠标完成，Esc
+        取消。首次截图可能需要授予屏幕录制权限。
+      </p>
+      <div class="shortcut-actions">
+        <button id="reset-capture-shortcuts" class="text-button">
+          恢复截图默认键</button
+        ><button id="save-capture-shortcuts" class="primary">
+          保存截图快捷键
+        </button>
       </div>
       <p id="settings-status" role="status"></p>
       <div class="settings-divider"></div>

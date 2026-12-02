@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <title>截图贴图</title>
+    <link rel="stylesheet" href="pin.css" />
+  </head>
+  <body>
+    <header>
+      <span id="name">贴图</span
+      ><button id="copy" title="复制图片" aria-label="复制图片">⧉</button
+      ><button id="ocr" title="提取文字" aria-label="提取文字">文</button
+      ><button id="minus" aria-label="缩小图片">−</button
+      ><button id="plus" aria-label="放大图片">＋</button
+      ><button id="close" aria-label="关闭贴图">×</button>
+    </header>
+    <main><img id="picture" alt="置顶的截图" /></main>
+    <p id="status" role="status" hidden></p>
+    <dialog id="result">
+      <h2>提取的文字</h2>
+      <textarea id="text" aria-label="识别结果"></textarea>
+      <p>可检查并修正识别结果。</p>
+      <div>
+        <button id="copy-text">复制文字</button
+        ><button id="dismiss">关闭</button>
+      </div>
+    </dialog>
+    <script src="pin.js"></script>
+  </body>
+</html>

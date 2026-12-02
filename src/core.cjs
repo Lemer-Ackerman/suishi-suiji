@@ -108,11 +108,18 @@ class DraftStore {
       Buffer.byteLength(draft.text, "utf8") > MAX_BYTES
     )
       throw new Error("草稿格式不正确或超过 1 MB。");
-    if (!draft.text.trim()) return this.clear(date);
+    const { attachmentIds } = require("./attachments.cjs");
+    const attachments = attachmentIds(draft.attachments);
+    if (!draft.text.trim() && !attachments.length) return this.clear(date);
     fs.mkdirSync(this.root, { recursive: true, mode: 0o700 });
     atomicWrite(
       file,
-      JSON.stringify({ id: draft.id, text: draft.text, updatedAt: Date.now() }),
+      JSON.stringify({
+        id: draft.id,
+        text: draft.text,
+        ...(attachments.length ? { attachments } : {}),
+        updatedAt: Date.now(),
+      }),
     );
   }
   clear(date) {
@@ -144,7 +151,12 @@ function copyNotes(source, target) {
     targetDrafts = new DraftStore(target.root);
   for (const date of sourceDrafts.list()) {
     const existing = targetDrafts.read(date);
-    if (existing && existing.text !== sourceDrafts.read(date).text)
+    if (
+      existing &&
+      (existing.text !== sourceDrafts.read(date).text ||
+        JSON.stringify(existing.attachments || []) !==
+          JSON.stringify(sourceDrafts.read(date).attachments || []))
+    )
       throw new Error(`目标文件夹中 ${date} 的草稿内容不同，未切换位置。`);
   }
   for (const date of dates) {
@@ -157,6 +169,7 @@ function copyNotes(source, target) {
       );
     }
   }
+  require("./attachments.cjs").copyAttachments(source.root, target.root);
   for (const date of dates) {
     if (!fs.existsSync(target.file(date))) target.save(date, source.read(date));
   }

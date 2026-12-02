@@ -10,6 +10,7 @@ const {
   clipboard,
   powerMonitor,
   dialog,
+  protocol,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -25,6 +26,25 @@ const {
   copyNotes,
 } = require("./core.cjs");
 const { parseEntries, serializeEntries, newEntry } = require("./entries.cjs");
+const imageClipboard = require("./image-clipboard.cjs");
+const {
+  AttachmentStore,
+  attachmentIds,
+  MAX_ATTACHMENTS,
+} = require("./attachments.cjs");
+const {
+  recognize,
+  createPin,
+  setupPins,
+  closePins,
+} = require("./image-tools.cjs");
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "suishi-asset",
+    privileges: { standard: true, secure: true, supportFetchAPI: true },
+  },
+]);
+const { setupCapture, startCapture, cancelCapture } = require("./capture.cjs");
 const { createStartup } = require("./startup.cjs");
 // Keep the original data directory when changing the display name.
 const dataRoot = path.join(app.getPath("appData"), "Daynote");
@@ -44,6 +64,7 @@ let win,
   tray,
   store,
   draftStore,
+  attachments,
   settingsFile,
   editDraftFile,
   activeDate,
@@ -53,7 +74,12 @@ let win,
 const startHidden = process.argv.includes("--hidden");
 let quitting = false;
 let shortcutActive = false;
-let settings = { shortcut: "Shift+Space" };
+let settings = {
+  shortcut: "Shift+Space",
+  captureShortcut: "Control+Alt+A",
+  pinCaptureShortcut: "Control+Alt+S",
+};
+const captureActive = {};
 let lastError = "";
 const pageFile = path.join(__dirname, "index.html");
 function readEditDraft() {
@@ -82,18 +108,32 @@ function snapshot() {
   return {
     date: activeDate,
     today: currentDay,
-    entries: parseEntries(text),
-    draft: readDraft(activeDate),
+    entries: parseEntries(text).map((entry) => ({
+      ...entry,
+      files: (entry.attachments || []).map((id) => attachments.view(id)),
+    })),
+    draft: decorateDraft(readDraft(activeDate)),
     draftDates: draftStore.list().filter((date) => readDraft(date)),
     dates: store.list(),
     pinned: win.isAlwaysOnTop(),
     shortcut: settings.shortcut,
     shortcutActive,
+    captureShortcut: settings.captureShortcut,
+    pinCaptureShortcut: settings.pinCaptureShortcut,
+    captureActive,
     startOnLogin: startup.enabled(),
     startupSupported: startup.supported,
     folder: store.root,
     error: lastError,
   };
+}
+function decorateDraft(draft) {
+  return draft
+    ? {
+        ...draft,
+        files: (draft.attachments || []).map((id) => attachments.view(id)),
+      }
+    : null;
 }
 function readDraft(date) {
   const draft = draftStore.read(date);
@@ -154,6 +194,10 @@ function setShortcut(shortcut) {
     )
   )
     throw new Error("请按下包含 Shift、Ctrl、Alt 或 Command 的组合键。");
+  if (
+    [settings.captureShortcut, settings.pinCaptureShortcut].includes(shortcut)
+  )
+    throw new Error("此组合键已用于截图，请使用不同的快捷键。");
   if (shortcut === settings.shortcut && shortcutActive) return;
   if (!registerShortcut(shortcut))
     throw new Error("此快捷键已被系统或其他程序占用，请换一个组合键。");
@@ -172,6 +216,59 @@ function setShortcut(shortcut) {
   shortcutActive = true;
   updateTray();
 }
+function capture(mode) {
+  return startCapture(mode, (message) => status(message));
+}
+function triggerCapture(mode) {
+  capture(mode).catch((error) => {
+    show();
+    status(error.message, true);
+  });
+}
+function registerCapture(key, value) {
+  try {
+    return globalShortcut.register(value, () =>
+      triggerCapture(key === "captureShortcut" ? "copy" : "pin"),
+    );
+  } catch {
+    return false;
+  }
+}
+function setCaptureShortcut(key, value) {
+  if (
+    !["captureShortcut", "pinCaptureShortcut"].includes(key) ||
+    typeof value !== "string" ||
+    value.length > 100 ||
+    !/^(?:(?:CommandOrControl|Command|Control|Alt|Shift|Super)\+)+(?:[A-Z0-9]|Space|F(?:[1-9]|1[0-9]|2[0-4])|Enter|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Backspace|Delete)$/.test(
+      value,
+    )
+  )
+    throw new Error("请按下带修饰键的组合键。");
+  if (
+    Object.entries(settings).some(
+      ([k, v]) =>
+        k !== key &&
+        ["shortcut", "captureShortcut", "pinCaptureShortcut"].includes(k) &&
+        v === value,
+    )
+  )
+    throw new Error("不同功能不能使用相同的快捷键。");
+  if (settings[key] === value && captureActive[key]) return;
+  if (!registerCapture(key, value))
+    throw new Error("快捷键被系统或其他程序占用，请更换组合键。");
+  try {
+    atomicWrite(
+      settingsFile,
+      JSON.stringify({ ...settings, [key]: value }, null, 2),
+    );
+  } catch (error) {
+    globalShortcut.unregister(value);
+    throw error;
+  }
+  if (captureActive[key]) globalShortcut.unregister(settings[key]);
+  settings[key] = value;
+  captureActive[key] = true;
+}
 function updateTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -186,6 +283,8 @@ function updateTray() {
           updateTray();
         },
       },
+      { label: "截图复制到剪贴板", click: () => triggerCapture("copy") },
+      { label: "截图置顶到桌面", click: () => triggerCapture("pin") },
       { label: "打开笔记文件夹", click: () => shell.openPath(store.root) },
       { type: "separator" },
       { label: "退出随时 · 随记", click: () => app.quit() },
@@ -242,6 +341,8 @@ else {
       editDraftFile = path.join(app.getPath("userData"), "edit-draft.json");
       try {
         const loaded = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+        for (const key of ["captureShortcut", "pinCaptureShortcut"])
+          if (typeof loaded[key] === "string") settings[key] = loaded[key];
         if (typeof loaded.shortcut === "string")
           settings.shortcut = loaded.shortcut;
         if (
@@ -292,8 +393,38 @@ else {
           .sort((a, b) => b.draft.updatedAt - a.draft.updatedAt)[0];
         if (recovery) activeDate = recovery.date;
       }
+      attachments = new AttachmentStore(store.root, nativeImage);
+      protocol.handle("suishi-asset", (request) => {
+        try {
+          const url = new URL(request.url);
+          if (
+            request.method !== "GET" ||
+            url.pathname !== "/preview" ||
+            url.search ||
+            url.hash
+          )
+            return new Response(null, { status: 404 });
+          if (!attachments.info(url.hostname).image)
+            return new Response(null, { status: 404 });
+          return new Response(
+            fs.readFileSync(attachments.safeFile(url.hostname, "preview.png")),
+            {
+              headers: {
+                "Content-Type": "image/png",
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        } catch {
+          return new Response(null, { status: 404 });
+        }
+      });
+      setupPins();
+      setupCapture();
       createWindow();
       shortcutActive = registerShortcut(settings.shortcut);
+      for (const key of ["captureShortcut", "pinCaptureShortcut"])
+        captureActive[key] = registerCapture(key, settings[key]);
       if (!shortcutActive)
         lastError = "快捷键被占用，请在设置中更换；也可从托盘打开窗口。";
       const icon = nativeImage
@@ -352,6 +483,7 @@ else {
                   id: payload.id,
                   folder: store.root,
                   originalText: payload.originalText,
+                  hasAttachments: !!payload.hasAttachments,
                   text: payload.text,
                   time: typeof payload.time === "string" ? payload.time : null,
                 }),
@@ -365,25 +497,112 @@ else {
               draftStore.save(payload.date, {
                 id: payload.id,
                 text: payload.text,
+                attachments: attachmentIds(payload.attachments),
               });
               return { ok: true };
+            case "attach-pick":
+            case "attach-drop":
+            case "attach-clipboard": {
+              if (
+                !validDate(payload.date) ||
+                !validId(payload.id) ||
+                typeof payload.text !== "string"
+              )
+                throw new Error("附件草稿无效。");
+              const ids = attachmentIds(payload.attachments);
+              const currentAttachments = attachments;
+              const currentDrafts = draftStore;
+              let paths;
+              if (action === "attach-pick") {
+                const picked = await dialog.showOpenDialog(win, {
+                  title: "添加图片或文件",
+                  properties: ["openFile", "multiSelections"],
+                });
+                if (picked.canceled) return { ok: true, canceled: true };
+                paths = picked.filePaths;
+              } else if (action === "attach-drop") {
+                if (
+                  !Array.isArray(payload.paths) ||
+                  payload.paths.some(
+                    (p) => typeof p !== "string" || !path.isAbsolute(p),
+                  )
+                )
+                  throw new Error("请选择本机文件。");
+                paths = payload.paths;
+              }
+              if (ids.length + (paths ? paths.length : 1) > MAX_ATTACHMENTS)
+                throw new Error("每条记录最多添加 10 个附件。");
+              const imported = [];
+              if (paths) {
+                for (const source of paths)
+                  imported.push(await currentAttachments.importFile(source));
+              } else {
+                const image = await imageClipboard.readImage();
+                if (image.isEmpty())
+                  throw new Error("剪贴板中没有图片，请先截图或复制图片。");
+                imported.push(
+                  await currentAttachments.importData(
+                    image.toPNG(),
+                    `截图-${Date.now()}.png`,
+                  ),
+                );
+              }
+              const next = { ...payload, attachments: [...ids, ...imported] };
+              currentDrafts.save(payload.date, next);
+              return {
+                ok: true,
+                date: payload.date,
+                draft: {
+                  ...next,
+                  files: next.attachments.map((id) =>
+                    currentAttachments.view(id),
+                  ),
+                },
+              };
+            }
+            case "attachment-reveal":
+              shell.showItemInFolder(attachments.file(payload.id));
+              return { ok: true };
+            case "attachment-copy":
+              await imageClipboard.writeImage(attachments.image(payload.id));
+              return { ok: true };
+            case "attachment-pin":
+              createPin(
+                attachments.image(payload.id),
+                attachments.info(payload.id).name,
+              );
+              return { ok: true };
+            case "attachment-ocr":
+              return {
+                ok: true,
+                text: await recognize(attachments.image(payload.id)),
+              };
             case "send": {
               if (
                 !validDate(payload.date) ||
                 !validId(payload.id) ||
                 typeof payload.text !== "string" ||
-                !payload.text.trim()
+                (!payload.text.trim() &&
+                  !attachmentIds(payload.attachments).length)
               )
                 throw new Error("请先输入内容。");
               if (Buffer.byteLength(payload.text, "utf8") > MAX_BYTES)
                 throw new Error("单日笔记请保持在 1 MB 以内。");
               const entries = parseEntries(store.read(payload.date));
               const existing = entries.find((entry) => entry.id === payload.id);
-              if (existing && existing.text !== payload.text)
+              const ids = attachmentIds(payload.attachments);
+              for (const id of ids) attachments.file(id);
+              if (
+                existing &&
+                (existing.text !== payload.text ||
+                  JSON.stringify(existing.attachments || []) !==
+                    JSON.stringify(ids))
+              )
                 throw new Error("记录已经发送，请重新打开该日期。");
               if (!existing) {
                 const entry = newEntry(payload.text, now());
                 entry.id = payload.id;
+                if (ids.length) entry.attachments = ids;
                 entries.push(entry);
                 store.save(payload.date, serializeEntries(entries));
               }
@@ -400,7 +619,6 @@ else {
                 !validDate(payload.date) ||
                 !validId(payload.id) ||
                 typeof payload.text !== "string" ||
-                !payload.text.trim() ||
                 typeof payload.originalText !== "string"
               )
                 throw new Error("记录内容不能为空；如需删除，请使用删除按钮。");
@@ -412,6 +630,8 @@ else {
                 throw new Error(
                   "这条记录已不存在，请关闭编辑后重新打开该日期。",
                 );
+              if (!payload.text.trim() && !entry.attachments?.length)
+                throw new Error("记录内容不能为空；如需删除，请使用删除按钮。");
               // Do not overwrite a record changed on disk since the editor opened.
               // An already committed retry is safe to acknowledge.
               if (entry.text !== payload.text) {
@@ -453,7 +673,7 @@ else {
               break;
             }
             case "copy":
-              clipboard.writeText(
+              await clipboard.writeText(
                 payload.text === undefined
                   ? snapshot()
                       .entries.map((entry) => entry.text)
@@ -467,6 +687,12 @@ else {
               break;
             case "shortcut":
               setShortcut(payload.shortcut);
+              break;
+            case "capture":
+              await capture(payload.mode);
+              return { ok: true };
+            case "capture-shortcut":
+              setCaptureShortcut(payload.key, payload.shortcut);
               break;
             case "startup":
               startup.set(payload.enabled);
@@ -486,6 +712,7 @@ else {
               settings = nextSettings;
               store = target;
               draftStore = new DraftStore(store.root);
+              attachments = new AttachmentStore(store.root, nativeImage);
               break;
             }
             case "folder": {
@@ -517,6 +744,8 @@ else {
     });
   app.on("before-quit", (event) => {
     quitting = true;
+    cancelCapture();
+    closePins();
   });
   app.on("will-quit", () => {
     clearInterval(rolloverTimer);

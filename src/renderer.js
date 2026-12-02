@@ -3,6 +3,10 @@ let state, month, pendingShortcut, deletion, toastTimer;
 let sending = false,
   navigating = false;
 let composerId = null;
+let pendingFiles = [],
+  attaching = false,
+  selectedImage = null,
+  imageRequest = 0;
 let editing = null,
   savingEdit = false;
 async function rememberEdit() {
@@ -44,6 +48,7 @@ function startEdit(entry) {
     originalText: entry.text,
     folder: state.folder,
     time: entry.time,
+    hasAttachments: !!entry.attachments?.length,
   };
   $("edit-text").value = entry.text;
   $("edit-time").textContent = entry.time || `${state.date} · 未标注时间`;
@@ -68,7 +73,7 @@ function restoreEdit(draft) {
     $("edit-text").value = draft.text;
     $("edit-time").textContent = draft.time || `${draft.date} · 未标注时间`;
     $("edit-status").textContent = "已恢复上次未保存的修改";
-    $("save-edit").disabled = !draft.text.trim();
+    $("save-edit").disabled = !draft.text.trim() && !draft.hasAttachments;
     $("edit-dialog").showModal();
     $("edit-text").focus();
   } catch {
@@ -115,7 +120,9 @@ function closeMenu() {
 function resizeComposer() {
   $("editor").style.height = "auto";
   $("editor").style.height = Math.min($("editor").scrollHeight, 140) + "px";
-  $("send").disabled = sending || !$("editor").value.trim();
+  $("send").disabled =
+    sending || attaching || (!$("editor").value.trim() && !pendingFiles.length);
+  $("attach-file").disabled = $("paste-image").disabled = sending || attaching;
 }
 function renderCalendar() {
   $("month-label").textContent =
@@ -174,7 +181,13 @@ function renderMessages() {
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.textContent = entry.text;
-    article.append(bubble);
+    if (entry.text) article.append(bubble);
+    if (entry.files?.length) {
+      const files = document.createElement("div");
+      files.className = "entry-files";
+      for (const file of entry.files) files.append(fileCard(file));
+      article.append(files);
+    }
     const controls = document.createElement("div");
     controls.className = "message-tools";
     const copy = toolButton("copy", "复制这条记录", () =>
@@ -198,6 +211,7 @@ function apply(next) {
   if (!state || changed) {
     $("editor").value = next.draft?.text || "";
     composerId = next.draft?.id || null;
+    pendingFiles = next.draft?.files || [];
   }
   if (changed) {
     $("delete-dialog").close();
@@ -213,6 +227,8 @@ function apply(next) {
     `${state.date}${state.date === state.today ? " · 今天" : ""}`;
   $("pin").setAttribute("aria-pressed", String(state.pinned));
   $("pin-label").textContent = state.pinned ? "取消窗口置顶" : "窗口置顶";
+  $("capture-copy-hint").textContent = shortcutLabel(state.captureShortcut);
+  $("capture-pin-hint").textContent = shortcutLabel(state.pinCaptureShortcut);
   $("shortcut-hint").textContent = state.shortcutActive
     ? shortcutLabel(state.shortcut)
     : "快捷键待设置";
@@ -224,14 +240,16 @@ function apply(next) {
     : "安装正式版本后可设置开机启动。";
   renderMessages();
   renderCalendar();
+  renderPendingFiles();
   resizeComposer();
-  $("compose-help").textContent = $("editor").value.trim()
-    ? "草稿已保存 · Enter 发送 · Shift + Enter 换行"
-    : "Enter 发送 · Shift + Enter 换行";
+  $("compose-help").textContent =
+    $("editor").value.trim() || pendingFiles.length
+      ? "草稿已保存 · Enter 发送 · Shift + Enter 换行"
+      : "Enter 发送 · Shift + Enter 换行";
   if (state.error) toast(state.error, true);
 }
 async function select(date) {
-  if (navigating || sending) return;
+  if (navigating || sending || attaching) return;
   navigating = true;
   try {
     const result = await call("select", { date });
@@ -252,7 +270,13 @@ function run(action, payload) {
 }
 $("composer").onsubmit = async (event) => {
   event.preventDefault();
-  if (sending || !state || !$("editor").value.trim()) return;
+  if (
+    sending ||
+    attaching ||
+    !state ||
+    (!$("editor").value.trim() && !pendingFiles.length)
+  )
+    return;
   const text = $("editor").value,
     date = state.date,
     id = composerId || crypto.randomUUID();
@@ -261,13 +285,19 @@ $("composer").onsubmit = async (event) => {
   $("editor").readOnly = true;
   resizeComposer();
   try {
-    const result = await call("send", { date, text, id });
+    const result = await call("send", {
+      date,
+      text,
+      id,
+      attachments: pendingFiles.map((file) => file.id),
+    });
     if (state.date === date && $("editor").value === text) {
       $("editor").value = "";
       composerId = null;
+      pendingFiles = [];
     }
     apply(result.state);
-    $("toast").hidden = true;
+    toast(`已保存到 ${date}`);
   } catch {
   } finally {
     sending = false;
@@ -276,7 +306,7 @@ $("composer").onsubmit = async (event) => {
     $("editor").focus();
   }
 };
-$("editor").addEventListener("input", () => {
+async function saveComposer() {
   resizeComposer();
   if (!state) return;
   composerId ||= crypto.randomUUID();
@@ -284,21 +314,28 @@ $("editor").addEventListener("input", () => {
     text = $("editor").value,
     id = composerId;
   $("compose-help").textContent = "正在保存草稿…";
-  call("draft", { date, text, id })
+  return call("draft", {
+    date,
+    text,
+    id,
+    attachments: pendingFiles.map((file) => file.id),
+  })
     .then(() => {
       const dates = new Set(state.draftDates);
-      if (text.trim()) dates.add(date);
+      if (text.trim() || pendingFiles.length) dates.add(date);
       else dates.delete(date);
       state.draftDates = [...dates];
       if (state.date === date && $("editor").value === text)
-        $("compose-help").textContent = text.trim()
-          ? "草稿已保存 · Enter 发送 · Shift + Enter 换行"
-          : "Enter 发送 · Shift + Enter 换行";
+        $("compose-help").textContent =
+          text.trim() || pendingFiles.length
+            ? "草稿已保存 · Enter 发送 · Shift + Enter 换行"
+            : "Enter 发送 · Shift + Enter 换行";
     })
     .catch(() => {
       $("compose-help").textContent = "草稿保存失败，请暂时不要退出";
     });
-});
+}
+$("editor").addEventListener("input", saveComposer);
 $("editor").addEventListener("keydown", (event) => {
   if (
     event.key === "Enter" &&
@@ -352,7 +389,8 @@ $("copy-all").onclick = () => {
 };
 $("delete-all").onclick = () => askDelete();
 $("edit-text").oninput = () => {
-  $("save-edit").disabled = savingEdit || !$("edit-text").value.trim();
+  $("save-edit").disabled =
+    savingEdit || (!$("edit-text").value.trim() && !editing?.hasAttachments);
   rememberEdit();
 };
 async function cancelEdit() {
@@ -386,7 +424,12 @@ $("edit-text").onkeydown = (event) => {
 };
 $("edit-form").onsubmit = async (event) => {
   event.preventDefault();
-  if (!editing || savingEdit || !$("edit-text").value.trim()) return;
+  if (
+    !editing ||
+    savingEdit ||
+    (!$("edit-text").value.trim() && !editing?.hasAttachments)
+  )
+    return;
   savingEdit = true;
   $("save-edit").disabled = $("cancel-edit").disabled = true;
   $("edit-text").readOnly = true;
@@ -407,7 +450,8 @@ $("edit-form").onsubmit = async (event) => {
     savingEdit = false;
     $("edit-text").readOnly = false;
     $("cancel-edit").disabled = false;
-    $("save-edit").disabled = !$("edit-text").value.trim();
+    $("save-edit").disabled =
+      !$("edit-text").value.trim() && !editing?.hasAttachments;
   }
 };
 $("cancel-delete").onclick = () => $("delete-dialog").close();
@@ -426,14 +470,23 @@ $("confirm-delete").onclick = async () => {
 $("settings").onclick = () => {
   closeMenu();
   pendingShortcut = state.shortcut;
+  for (const [id, key] of [
+    ["capture-shortcut-input", "captureShortcut"],
+    ["pin-capture-shortcut-input", "pinCaptureShortcut"],
+  ]) {
+    $(id).dataset.value = state[key];
+    $(id).value = shortcutLabel(state[key]);
+  }
   $("shortcut-input").value = shortcutLabel(pendingShortcut);
-  $("settings-status").textContent = state.shortcutActive
-    ? ""
-    : "当前快捷键不可用，请重新设置。";
+  $("settings-status").textContent =
+    state.shortcutActive &&
+    Object.values(state.captureActive || {}).every(Boolean)
+      ? ""
+      : "当前快捷键不可用，请重新设置。";
   $("settings-dialog").showModal();
 };
 $("close-settings").onclick = () => $("settings-dialog").close();
-$("shortcut-input").addEventListener("keydown", (event) => {
+function recordShortcut(event) {
   if (
     event.key === "Tab" &&
     !event.ctrlKey &&
@@ -468,9 +521,17 @@ $("shortcut-input").addEventListener("keydown", (event) => {
   )
     return;
   parts.push(pressed);
-  pendingShortcut = parts.join("+");
-  $("shortcut-input").value = shortcutLabel(pendingShortcut);
-});
+  const value = parts.join("+");
+  if (event.currentTarget.id === "shortcut-input") pendingShortcut = value;
+  event.currentTarget.dataset.value = value;
+  event.currentTarget.value = shortcutLabel(value);
+}
+for (const id of [
+  "shortcut-input",
+  "capture-shortcut-input",
+  "pin-capture-shortcut-input",
+])
+  $(id).addEventListener("keydown", recordShortcut);
 $("reset-shortcut").onclick = () => {
   pendingShortcut = "Shift+Space";
   $("shortcut-input").value = shortcutLabel(pendingShortcut);
@@ -533,3 +594,227 @@ call("load")
     restoreEdit(result.editDraft);
   })
   .catch(() => {});
+
+function fileSize(bytes) {
+  if (!Number.isFinite(bytes)) return "";
+  return bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+function fileCard(file, pending = false) {
+  const card = document.createElement("div");
+  card.className = "file-card";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "file-open";
+  button.setAttribute(
+    "aria-label",
+    `${file.image ? "查看图片" : "显示文件"}：${file.name}`,
+  );
+  if (file.image && !file.missing) {
+    const image = document.createElement("img");
+    image.src = file.preview;
+    image.alt = file.name;
+    image.loading = "lazy";
+    button.append(image);
+  } else {
+    const icon = document.createElement("span");
+    icon.className = "file-symbol";
+    icon.textContent = "▤";
+    button.append(icon);
+  }
+  const label = document.createElement("span");
+  label.className = "file-name";
+  label.textContent = file.name;
+  const detail = document.createElement("small");
+  detail.textContent = file.missing ? "文件缺失" : fileSize(file.size);
+  button.append(label, detail);
+  button.disabled = !!file.missing;
+  button.onclick = () =>
+    file.image ? openImage(file) : run("attachment-reveal", { id: file.id });
+  card.append(button);
+  if (pending) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove-file";
+    remove.textContent = "×";
+    remove.title = "移除附件";
+    remove.setAttribute("aria-label", `移除附件：${file.name}`);
+    remove.disabled = attaching || sending;
+    remove.onclick = async () => {
+      pendingFiles = pendingFiles.filter((item) => item.id !== file.id);
+      renderPendingFiles();
+      resizeComposer();
+      await saveComposer();
+    };
+    card.append(remove);
+  }
+  return card;
+}
+function renderPendingFiles() {
+  $("attachment-drafts").replaceChildren(
+    ...pendingFiles.map((file) => fileCard(file, true)),
+  );
+  $("attachment-drafts").hidden = !pendingFiles.length;
+}
+async function attach(action, files) {
+  if (!state || attaching || sending) return;
+  attaching = true;
+  composerId ||= crypto.randomUUID();
+  const payload = {
+    date: state.date,
+    id: composerId,
+    text: $("editor").value,
+    attachments: pendingFiles.map((file) => file.id),
+  };
+  $("editor").readOnly = true;
+  resizeComposer();
+  renderPendingFiles();
+  $("attachment-hint").textContent = "正在保存附件…";
+  try {
+    const result = files
+      ? await window.daynote.importFiles(files, payload)
+      : await call(action, payload);
+    if (!result.ok) throw new Error(result.error);
+    if (result.canceled) return;
+    if (state.date === payload.date) {
+      pendingFiles = result.draft.files;
+      $("compose-help").textContent =
+        "草稿已保存 · Enter 发送 · Shift + Enter 换行";
+      state.draftDates = [...new Set([...state.draftDates, payload.date])];
+      renderCalendar();
+    } else toast(`附件已保存到 ${payload.date} 的草稿，请在日历中查看。`);
+  } catch (error) {
+    toast(error.message, true);
+  } finally {
+    attaching = false;
+    $("editor").readOnly = false;
+    $("attachment-hint").textContent = "可拖入文件，或粘贴截图";
+    renderPendingFiles();
+    resizeComposer();
+  }
+}
+$("attach-file").onclick = () => attach("attach-pick");
+$("paste-image").onclick = () => attach("attach-clipboard");
+$("editor").addEventListener("paste", (event) => {
+  if (
+    [...event.clipboardData.items].some((item) =>
+      item.type.startsWith("image/"),
+    )
+  ) {
+    event.preventDefault();
+    attach("attach-clipboard");
+  }
+});
+document.addEventListener("dragover", (event) => {
+  if ([...event.dataTransfer.types].includes("Files")) event.preventDefault();
+});
+document.addEventListener("drop", (event) => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  if (document.querySelector("dialog[open]")) {
+    toast("请先关闭弹窗，再添加文件。");
+    return;
+  }
+  attach("attach-drop", [...event.dataTransfer.files]);
+});
+function openImage(file) {
+  selectedImage = file;
+  imageRequest++;
+  $("image-title").textContent = file.name;
+  $("image-preview").src = file.preview;
+  $("image-status").textContent = "";
+  $("ocr-result").hidden = true;
+  $("ocr-text").value = "";
+  $("image-ocr").disabled = false;
+  $("image-dialog").showModal();
+}
+$("close-image").onclick = () => $("image-dialog").close();
+$("image-dialog").addEventListener("close", () => {
+  imageRequest++;
+});
+$("image-pin").onclick = () =>
+  call("attachment-pin", { id: selectedImage.id })
+    .then(() => {
+      $("image-status").textContent =
+        "已贴到屏幕，可拖动顶部移动位置；关闭贴图不会删除记录。";
+    })
+    .catch((e) => {
+      $("image-status").textContent = e.message;
+    });
+$("image-copy").onclick = () =>
+  call("attachment-copy", { id: selectedImage.id })
+    .then(() => {
+      $("image-status").textContent = "图片已复制";
+    })
+    .catch((e) => {
+      $("image-status").textContent = e.message;
+    });
+$("image-ocr").onclick = async () => {
+  const request = ++imageRequest,
+    id = selectedImage.id;
+  $("image-ocr").disabled = true;
+  $("image-status").textContent = "正在本地识别中英文，请稍候…";
+  try {
+    const result = await call("attachment-ocr", { id });
+    if (request !== imageRequest) return;
+    $("ocr-text").value = result.text;
+    $("ocr-result").hidden = false;
+    $("image-status").textContent = result.text
+      ? "识别完成"
+      : "没有识别到文字，请换一张更清晰的图片。";
+  } catch (error) {
+    if (request === imageRequest) $("image-status").textContent = error.message;
+  } finally {
+    if (request === imageRequest) $("image-ocr").disabled = false;
+  }
+};
+$("ocr-copy").onclick = () =>
+  call("copy", { text: $("ocr-text").value })
+    .then(() => {
+      $("image-status").textContent = "文字已复制";
+    })
+    .catch(() => {});
+$("ocr-insert").onclick = async () => {
+  if (!state || sending || attaching || !$("ocr-text").value.trim()) return;
+  $("editor").value += ($("editor").value ? "\n" : "") + $("ocr-text").value;
+  $("image-dialog").close();
+  await saveComposer();
+  resizeComposer();
+  $("editor").focus();
+};
+
+$("reset-capture-shortcuts").onclick = () => {
+  for (const [id, value] of [
+    ["capture-shortcut-input", "Control+Alt+A"],
+    ["pin-capture-shortcut-input", "Control+Alt+S"],
+  ]) {
+    $(id).dataset.value = value;
+    $(id).value = shortcutLabel(value);
+  }
+};
+$("save-capture-shortcuts").onclick = async () => {
+  try {
+    for (const [id, key] of [
+      ["capture-shortcut-input", "captureShortcut"],
+      ["pin-capture-shortcut-input", "pinCaptureShortcut"],
+    ]) {
+      const result = await call("capture-shortcut", {
+        key,
+        shortcut: $(id).dataset.value,
+      });
+      apply(result.state);
+    }
+    $("settings-status").textContent = "截图快捷键已保存";
+  } catch (error) {
+    $("settings-status").textContent = error.message;
+  }
+};
+$("capture-copy").onclick = () => {
+  closeMenu();
+  run("capture", { mode: "copy" });
+};
+$("capture-pin").onclick = () => {
+  closeMenu();
+  run("capture", { mode: "pin" });
+};
