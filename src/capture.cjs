@@ -72,7 +72,7 @@ function setupCapture() {
       current.onResult(
         current.mode === "copy"
           ? "截图已复制到剪贴板"
-          : "截图已置顶，拖动标题栏可移动",
+          : "截图已置顶，拖动图片可移动，右键查看操作",
       );
       return { ok: true };
     } catch (error) {

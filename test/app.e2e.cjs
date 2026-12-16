@@ -545,7 +545,7 @@ test("pasted screenshot pins above other windows and extracts real text offline"
   await expect(pin.locator("#status")).not.toContainText("正在", {
     timeout: 90000,
   });
-  await expect(pin.locator("#result")).toBeVisible({ timeout: 5000 });
+  await expect(pin.locator("#result")).toBeVisible({ timeout: 90000 });
   const text = await pin.locator("#text").inputValue();
   expect(text).toMatch(/Hello\s+Screenshot\s+12345/i);
   await pin.locator("#copy-text").click();

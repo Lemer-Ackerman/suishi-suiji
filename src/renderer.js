@@ -769,7 +769,7 @@ $("image-pin").onclick = () =>
   call("attachment-pin", { id: selectedImage.id })
     .then(() => {
       $("image-status").textContent =
-        "已贴到屏幕，可拖动顶部移动位置；关闭贴图不会删除记录。";
+        "拖动图片可移动，右键可复制、提取文字或关闭。";
     })
     .catch((e) => {
       $("image-status").textContent = e.message;

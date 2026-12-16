@@ -4,11 +4,11 @@ let source,
   drag,
   statusTimer,
   zoom = 1;
-function status(text) {
+function status(text, persistent = false) {
   clearTimeout(statusTimer);
   $("status").textContent = text;
   $("status").hidden = !text;
-  if (text) statusTimer = setTimeout(() => ($("status").hidden = true), 2200);
+  if (text && !persistent) statusTimer = setTimeout(() => ($("status").hidden = true), 2200);
 }
 async function call(action, payload) {
   const r = await window.pin.call(action, payload);
@@ -87,7 +87,7 @@ $("copy").onclick = () =>
     .catch((e) => status(e.message));
 $("ocr").onclick = async () => {
   $("ocr").disabled = true;
-  status("正在本地识别文字…");
+  status("正在本地识别文字…", true);
   try {
     const r = await call("ocr");
     $("text").value = r.text;
