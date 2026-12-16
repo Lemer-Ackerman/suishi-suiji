@@ -21,23 +21,27 @@ async function rememberEdit() {
   }
 }
 const toolPaths = {
+  pin: "m16 3 5 5-2 1-4 4v4l-2 2-8-8 2-2h4l4-4z M9 15l-6 6",
   copy: "M9 9h11v11H9z M5 15H4V4h11v1",
   edit: "m15 5 4 4 M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z",
   delete: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7",
 };
-function toolButton(icon, label, onClick) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "icon-button";
-  button.title = label;
-  button.setAttribute("aria-label", label);
+function toolIcon(icon) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", toolPaths[icon]);
   svg.append(path);
-  button.append(svg);
+  return svg;
+}
+function toolButton(icon, label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "icon-button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(toolIcon(icon));
   button.onclick = onClick;
   return button;
 }
@@ -164,13 +168,10 @@ function askDelete(entry) {
   $("cancel-delete").focus();
 }
 function pinButton(action, payload, label) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.title = label;
-  button.setAttribute("aria-label", label);
-  button.className = "icon-button quick-pin";
-  button.textContent = "🔝";
-  button.onclick = () => call(action, payload).catch(() => {});
+  const button = toolButton("pin", label, () =>
+    call(action, payload).catch(() => {}),
+  );
+  button.classList.add("quick-pin");
   return button;
 }
 function renderMessages() {
@@ -192,10 +193,16 @@ function renderMessages() {
     bubble.className = "bubble";
     bubble.textContent = entry.text;
     if (entry.text) article.append(bubble);
+    const soloImage =
+      !entry.text.trim() &&
+      entry.files?.length === 1 &&
+      entry.files[0].image &&
+      !entry.files[0].missing;
     if (entry.files?.length) {
       const files = document.createElement("div");
       files.className = "entry-files";
-      for (const file of entry.files) files.append(fileCard(file));
+      for (const file of entry.files)
+        files.append(fileCard(file, false, !soloImage));
       article.append(files);
     }
     const controls = document.createElement("div");
@@ -211,12 +218,16 @@ function renderMessages() {
     const edit = toolButton("edit", "编辑这条记录", () => startEdit(entry));
     const remove = toolButton("delete", "删除这条记录", () => askDelete(entry));
     remove.classList.add("danger");
-    controls.append(copy);
+    controls.append(copy, edit);
     if (entry.text.trim())
       controls.append(
         pinButton("pin-text", { text: entry.text }, "文字贴到屏幕"),
       );
-    controls.append(edit, remove);
+    else if (soloImage)
+      controls.append(
+        pinButton("attachment-pin", { id: entry.files[0].id }, "图片贴到屏幕"),
+      );
+    controls.append(remove);
     article.append(controls);
     list.append(article);
   }
@@ -619,7 +630,7 @@ function fileSize(bytes) {
     ? `${Math.ceil(bytes / 1024)} KB`
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-function fileCard(file, pending = false) {
+function fileCard(file, pending = false, inlinePin = false) {
   const card = document.createElement("div");
   card.className = "file-card";
   const button = document.createElement("button");
@@ -651,7 +662,7 @@ function fileCard(file, pending = false) {
   button.onclick = () =>
     file.image ? openImage(file) : run("attachment-reveal", { id: file.id });
   card.append(button);
-  if (!pending && file.image && !file.missing)
+  if (inlinePin && file.image && !file.missing)
     card.append(pinButton("attachment-pin", { id: file.id }, "图片贴到屏幕"));
   if (pending) {
     const remove = document.createElement("button");
@@ -753,6 +764,7 @@ $("close-image").onclick = () => $("image-dialog").close();
 $("image-dialog").addEventListener("close", () => {
   imageRequest++;
 });
+$("image-pin").append(toolIcon("pin"));
 $("image-pin").onclick = () =>
   call("attachment-pin", { id: selectedImage.id })
     .then(() => {

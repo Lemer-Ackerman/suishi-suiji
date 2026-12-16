@@ -711,7 +711,13 @@ test("minimum startup size and direct text and image pins with native attachment
   async function pin(label) {
     const opened = app.waitForEvent("window");
     const button = page.getByRole("button", { name: label, exact: true });
-    await expect(button).toHaveText("🔝");
+    await expect(button.locator("svg path")).toHaveCount(1);
+    expect(
+      await button.evaluate((el) => [
+        el.previousElementSibling.title,
+        el.nextElementSibling.title,
+      ]),
+    ).toEqual(["编辑这条记录", "删除这条记录"]);
     await button.click();
     const floating = await opened;
     await expect

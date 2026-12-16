@@ -690,9 +690,9 @@ dialog p {
   margin-bottom: 12px;
 }
 
-.quick-pin {
-  font-size: 15px;
-  line-height: 1;
+.quick-pin svg {
+  width: 18px;
+  height: 18px;
 }
 .file-card .quick-pin {
   position: absolute;
