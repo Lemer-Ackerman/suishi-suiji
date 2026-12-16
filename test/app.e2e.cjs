@@ -797,10 +797,17 @@ test("minimum startup size and direct text and image pins with native attachment
             { encoding: "utf8" },
           ),
         );
+  const notes = path.join(root, "notes");
+  const ids = parseEntries(
+    fs.readFileSync(path.join(notes, "2026-11-18.txt"), "utf8"),
+  ).at(-1).attachments;
+  const store = new (require("../src/attachments.cjs").AttachmentStore)(notes);
+  const expected = ids.map((id) => store.file(id));
+  expect(paths.map((p) => fs.realpathSync(p))).toEqual(expected);
   expect(paths).toHaveLength(2);
   expect(fs.readFileSync(paths[0], "utf8")).toBe("document bytes");
   expect(fs.readFileSync(paths[1]).equals(fs.readFileSync(png))).toBe(true);
-  fs.unlinkSync(paths[0]);
+  fs.unlinkSync(expected[0]);
   await app.evaluate(({ clipboard }) => clipboard.writeText("keep"));
   await copy.click();
   await expect(page.locator("#toast")).not.toHaveText("已复制");
