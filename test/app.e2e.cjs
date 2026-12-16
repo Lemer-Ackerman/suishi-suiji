@@ -827,6 +827,8 @@ test("Markdown renders safely in chat and pins while editing, copying and restar
     "# 今日计划",
     "## 会议",
     "### 行动项",
+    "[资料]: https://example.org",
+    "",
     "请**务必确认**",
     "- 第一项",
     "- 第二项",
@@ -843,6 +845,7 @@ test("Markdown renders safely in chat and pins while editing, copying and restar
   await expect(bubble.locator("li")).toHaveCount(2);
   await expect(bubble.locator("img,script,a")).toHaveCount(0);
   await expect(bubble).toContainText("<img src=x");
+  await expect(bubble).toContainText("[资料]: https://example.org");
   await page.getByLabel("复制这条记录", { exact: true }).click();
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
     source,

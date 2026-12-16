@@ -3,7 +3,7 @@
 const renderNote = (() => {
   const parser = window
     .markdownit?.({ html: false, linkify: false, breaks: true })
-    .disable(["link", "autolink", "image"]);
+    .disable(["link", "autolink", "image", "reference"]);
   return (element, source) => {
     element.textContent = source;
     if (!parser) return;

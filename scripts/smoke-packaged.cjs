@@ -63,6 +63,27 @@ const { parseEntries } = require("../src/entries.cjs");
   const app = await electron.launch({ executablePath });
   try {
     const page = await app.firstWindow();
+    if (process.platform === "win32") {
+      const notebook = await app.evaluate(
+        async ({ app, nativeImage }, iconPath) => {
+          const actual = await app.getFileIcon(process.execPath, {
+            size: "normal",
+          });
+          const expected = nativeImage.createFromPath(iconPath);
+          if (actual.isEmpty() || expected.isEmpty()) return false;
+          const pixels = (img) =>
+            img.resize({ width: 32, height: 32 }).toBitmap();
+          const a = pixels(actual),
+            b = pixels(expected);
+          return (
+            a.length === b.length &&
+            a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length < 25
+          );
+        },
+        path.resolve("build/icon.png"),
+      );
+      assert.ok(notebook, "Windows shell must show the notebook artwork");
+    }
     try {
       await page.waitForFunction(
         () =>
