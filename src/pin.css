@@ -1,76 +1,92 @@
-:root {
-  font:
-    13px -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-  color: #35422e;
-  background: #f8f7f3;
-}
 * {
   box-sizing: border-box;
 }
-body {
+:root,
+body,
+main {
   margin: 0;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-header {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  padding: 4px 8px;
-  gap: 2px;
-  flex-shrink: 0;
-  -webkit-app-region: drag;
-  user-select: none;
-}
-#name {
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 11px;
-}
-button {
-  border: 0;
-  border-radius: 6px;
+  width: 100%;
+  height: 100%;
   background: transparent;
-  color: inherit;
-  padding: 5px 8px;
-  cursor: pointer;
-  -webkit-app-region: no-drag;
+  overflow: hidden;
 }
-button:hover {
-  background: #e5eddf;
-}
-button:focus-visible {
-  outline: 2px solid #55745b;
+body {
+  font: 14px system-ui;
+  color: #223424;
 }
 main {
   overflow: auto;
-  flex: 1;
-  display: grid;
-  place-items: center;
-  min-height: 0;
-  background: #ecefe8;
+  scrollbar-width: none;
+}
+#note {
+  padding: 10px 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: 15px;
+  line-height: 1.65;
+  text-shadow:
+    0 0 3px white,
+    0 0 5px white,
+    0 0 8px white;
+}
+#note::selection,
+#note ::selection {
+  background: #37523e;
+  color: white;
+  text-shadow: none;
 }
 #picture {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+  cursor: grab;
+  user-select: none;
+}
+#picture:active {
+  cursor: grabbing;
+}
+#menu {
+  position: fixed;
+  z-index: 2;
+  width: 132px;
+  background: #fffffc;
+  border: 1px solid #dce5d6;
+  box-shadow: 0 3px 12px #20302425;
+  padding: 4px;
+  border-radius: 10px;
+  user-select: none;
+}
+button {
+  border: none;
+  color: inherit;
+  background: transparent;
+  border-radius: 6px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+#menu button {
+  width: 100%;
+  text-align: left;
+}
+button:hover,
+button:focus-visible {
+  background: #e5eddf;
 }
 #status {
-  position: absolute;
-  bottom: 0;
-  background: #35422e;
-  color: white;
-  padding: 10px;
-  width: 100%;
+  position: fixed;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
   margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  background: #35422e;
+  color: #fff;
+  pointer-events: none;
 }
 dialog {
   width: calc(100% - 24px);
@@ -108,19 +124,4 @@ dialog::backdrop {
 }
 button:disabled {
   opacity: 0.4;
-}
-
-#note {
-  align-self: start;
-  width: 100%;
-  padding: 14px 18px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-  font-size: 15px;
-  line-height: 1.7;
-}
-main:has(#note:not([hidden])) {
-  display: block;
-  background: #fffbea;
 }

@@ -75,7 +75,7 @@ function createPin(image, name, text) {
   );
   const height = Math.min(
     area.height,
-    Math.max(160, Math.round(size.height * scale) + 48),
+    Math.max(160, Math.round(size.height * scale)),
   );
   const win = new BrowserWindow({
     width,
@@ -85,7 +85,11 @@ function createPin(image, name, text) {
     show: false,
     frame: false,
     alwaysOnTop: true,
-    backgroundColor: "#f8f7f3",
+    transparent: true,
+    hasShadow: false,
+    roundedCorners: false,
+    thickFrame: false,
+    backgroundColor: "#00000000",
     title: `贴图 · ${name}`,
     webPreferences: {
       preload: path.join(__dirname, "pin-preload.cjs"),
@@ -124,6 +128,30 @@ function setupPins() {
           image: pin.image?.toDataURL(),
           text: pin.text,
         };
+      if (action === "move") {
+        const { dx, dy } = payload || {};
+        if (
+          !Number.isSafeInteger(dx) ||
+          !Number.isSafeInteger(dy) ||
+          Math.abs(dx) > 32768 ||
+          Math.abs(dy) > 32768
+        )
+          throw new Error("移动位置无效。");
+        const bounds = pin.win.getBounds();
+        const area = screen.getDisplayNearestPoint(
+          screen.getCursorScreenPoint(),
+        ).workArea;
+        const x = Math.max(
+          area.x - bounds.width + 50,
+          Math.min(area.x + area.width - 50, bounds.x + dx),
+        );
+        const y = Math.max(
+          area.y,
+          Math.min(area.y + area.height - 45, bounds.y + dy),
+        );
+        pin.win.setPosition(x, y);
+        return { ok: true };
+      }
       if (action === "close") {
         pin.win.close();
         return { ok: true };

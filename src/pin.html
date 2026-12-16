@@ -12,17 +12,14 @@
     <link rel="stylesheet" href="markdown.css" />
   </head>
   <body>
-    <header>
-      <span id="name">贴图</span
-      ><button id="copy" title="复制图片" aria-label="复制图片">⧉</button
-      ><button id="ocr" title="提取文字" aria-label="提取文字">文</button
-      ><button id="minus" aria-label="缩小图片">−</button
-      ><button id="plus" aria-label="放大图片">＋</button
-      ><button id="close" aria-label="关闭贴图">×</button>
-    </header>
+    <div id="menu" role="menu" aria-label="贴窗操作" hidden>
+      <button id="copy" role="menuitem">复制</button>
+      <button id="ocr" role="menuitem">提取文字</button>
+      <button id="close" role="menuitem">关闭</button>
+    </div>
     <main>
       <div id="note" hidden></div>
-      <img id="picture" alt="置顶的截图" />
+      <img draggable="false" id="picture" alt="置顶的截图" />
     </main>
     <p id="status" role="status" hidden></p>
     <dialog id="result">

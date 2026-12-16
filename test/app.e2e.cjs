@@ -540,6 +540,7 @@ test("pasted screenshot pins above other windows and extracts real text offline"
         .isVisible(),
     ),
   ).toBe(true);
+  await pin.locator("main").click({ button: "right" });
   await pin.locator("#ocr").click();
   await expect(pin.locator("#status")).not.toContainText("正在", {
     timeout: 90000,
@@ -552,6 +553,7 @@ test("pasted screenshot pins above other windows and extracts real text offline"
     text,
   );
   await pin.locator("#dismiss").click();
+  await pin.locator("main").click({ button: "right" });
   await pin.locator("#close").click();
   await app.evaluate(({ app }) => app.emit("activate"));
   await page.locator(".file-open").click();
@@ -674,6 +676,7 @@ test("capture shortcuts persist, crop to clipboard, pin and cancel without chang
         .isAlwaysOnTop(),
     ),
   ).toBe(true);
+  await pin.locator("main").click({ button: "right" });
   await pin.locator("#close").click();
   await app.evaluate(({ clipboard }) =>
     clipboard.writeText("取消截图不要改变剪贴板"),
@@ -733,10 +736,33 @@ test("minimum startup size and direct text and image pins with native attachment
   }
   const note = await pin("文字贴到屏幕");
   await expect(note.locator("#note")).toHaveText(text);
+  await note.locator("main").click({ button: "right" });
   await note.locator("#copy").click();
   await expect
     .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
     .toBe(text);
+  await expect(note.locator("header")).toHaveCount(0);
+  await expect(note.locator("#menu")).toBeHidden();
+  await expect(note.locator("body")).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  await note.locator("#note").evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild, 0);
+    range.setEnd(el.firstChild, 3);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await note
+    .locator("#note")
+    .click({ button: "right", position: { x: 20, y: 20 } });
+  await expect(note.locator("#ocr")).toBeHidden();
+  await note.locator("#copy").click();
+  await expect
+    .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe("第一行");
+  await note.locator("main").click({ button: "right" });
   await note.locator("#close").click();
   const png = path.resolve("build/icon.png");
   async function sendFiles(files) {
@@ -759,6 +785,7 @@ test("minimum startup size and direct text and image pins with native attachment
   await expect
     .poll(() => picture.locator("#picture").evaluate((el) => el.naturalWidth))
     .toBeGreaterThan(0);
+  await picture.locator("main").click({ button: "right" });
   await picture.locator("#close").click();
   const copy = page
     .getByRole("button", { name: "复制这条记录", exact: true })
@@ -854,6 +881,7 @@ test("Markdown renders safely in chat and pins while editing, copying and restar
   await page.getByLabel("文字贴到屏幕").click();
   const pin = await opened;
   await expect(pin.locator("#note h2")).toHaveText("会议");
+  await pin.locator("main").click({ button: "right" });
   await pin.locator("#close").click();
   await page.getByLabel("编辑这条记录", { exact: true }).click();
   await expect(page.locator("#edit-text")).toHaveValue(source);

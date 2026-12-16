@@ -222,6 +222,7 @@ const { parseEntries } = require("../src/entries.cjs");
     await page.locator("#image-pin").click();
     const pin = await pinReady;
     await expect(pin.locator("#picture")).toHaveJSProperty("naturalWidth", 900);
+    await pin.locator("main").click({ button: "right" });
     await pin.locator("#close").click();
     console.log(
       "Installed app saved/edited notes, toggled startup, pasted/pinned images and recognized text with bundled offline OCR.",
