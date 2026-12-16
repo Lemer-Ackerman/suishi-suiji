@@ -71,6 +71,7 @@ const { parseEntries } = require("../src/entries.cjs");
         Add-Type -AssemblyName System.Drawing
         $actual = [System.Drawing.Icon]::ExtractAssociatedIcon($env:NOTE_EXE).ToBitmap()
         $expected = [System.Drawing.Icon]::new($env:NOTE_ICO, $actual.Width, $actual.Height).ToBitmap()
+        Write-Output "Icon samples: $($actual.GetPixel(5,10)) / $($expected.GetPixel(5,10)); center $($actual.GetPixel([int]($actual.Width/2),[int]($actual.Height/2))) / $($expected.GetPixel([int]($actual.Width/2),[int]($actual.Height/2)))"
         $total = 0
         for ($x=0; $x -lt $actual.Width; $x++) {
           for ($y=0; $y -lt $actual.Height; $y++) {
