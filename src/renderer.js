@@ -618,6 +618,7 @@ window.daynote.onStatus((status) => toast(status.message, status.error));
 call("load")
   .then((result) => {
     apply(result.state);
+    $("editor").disabled = false;
     if (result.state.draft) toast("已恢复上次未发送的内容");
     $("editor").focus();
     restoreEdit(result.editDraft);
