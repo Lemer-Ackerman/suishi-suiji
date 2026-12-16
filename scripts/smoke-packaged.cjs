@@ -1,3 +1,4 @@
+const closeTestPin = require("../scripts/close-test-pin.cjs");
 // Run only on disposable GitHub-hosted runners; never writes personal notes.
 if (!process.env.CI)
   throw new Error("Packaged smoke test requires a disposable CI runner.");
@@ -236,8 +237,7 @@ const { parseEntries } = require("../src/entries.cjs");
     await page.locator("#image-pin").click();
     const pin = await pinReady;
     await expect(pin.locator("#picture")).toHaveJSProperty("naturalWidth", 900);
-    await pin.locator("main").click({ button: "right" });
-    await pin.locator("#close").click();
+    await closeTestPin(pin);
     console.log(
       "Installed app saved/edited notes, toggled startup, pasted/pinned images and recognized text with bundled offline OCR.",
     );

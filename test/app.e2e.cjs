@@ -1,3 +1,4 @@
+const closeTestPin = require("../scripts/close-test-pin.cjs");
 const { test, expect, _electron: electron } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -553,8 +554,7 @@ test("pasted screenshot pins above other windows and extracts real text offline"
     text,
   );
   await pin.locator("#dismiss").click();
-  await pin.locator("main").click({ button: "right" });
-  await pin.locator("#close").click();
+  await closeTestPin(pin);
   await app.evaluate(({ app }) => app.emit("activate"));
   await page.locator(".file-open").click();
   await page.locator("#image-ocr").click();
@@ -676,8 +676,7 @@ test("capture shortcuts persist, crop to clipboard, pin and cancel without chang
         .isAlwaysOnTop(),
     ),
   ).toBe(true);
-  await pin.locator("main").click({ button: "right" });
-  await pin.locator("#close").click();
+  await closeTestPin(pin);
   await app.evaluate(({ clipboard }) =>
     clipboard.writeText("取消截图不要改变剪贴板"),
   );
@@ -762,8 +761,7 @@ test("minimum startup size and direct text and image pins with native attachment
   await expect
     .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
     .toBe("第一行");
-  await note.locator("main").click({ button: "right" });
-  await note.locator("#close").click();
+  await closeTestPin(note);
   const png = path.resolve("build/icon.png");
   async function sendFiles(files) {
     await app.evaluate(({ dialog }, paths) => {
@@ -785,8 +783,7 @@ test("minimum startup size and direct text and image pins with native attachment
   await expect
     .poll(() => picture.locator("#picture").evaluate((el) => el.naturalWidth))
     .toBeGreaterThan(0);
-  await picture.locator("main").click({ button: "right" });
-  await picture.locator("#close").click();
+  await closeTestPin(picture);
   const copy = page
     .getByRole("button", { name: "复制这条记录", exact: true })
     .last();
@@ -881,8 +878,7 @@ test("Markdown renders safely in chat and pins while editing, copying and restar
   await page.getByLabel("文字贴到屏幕").click();
   const pin = await opened;
   await expect(pin.locator("#note h2")).toHaveText("会议");
-  await pin.locator("main").click({ button: "right" });
-  await pin.locator("#close").click();
+  await closeTestPin(pin);
   await page.getByLabel("编辑这条记录", { exact: true }).click();
   await expect(page.locator("#edit-text")).toHaveValue(source);
   await page.locator("#edit-text").fill(source + "\n\n**完成**");
