@@ -64,25 +64,39 @@ const { parseEntries } = require("../src/entries.cjs");
   try {
     const page = await app.firstWindow();
     if (process.platform === "win32") {
-      const notebook = await app.evaluate(
-        async ({ app, nativeImage }, iconPath) => {
-          const actual = await app.getFileIcon(process.execPath, {
-            size: "normal",
-          });
-          const expected = nativeImage.createFromPath(iconPath);
-          if (actual.isEmpty() || expected.isEmpty()) return false;
-          const pixels = (img) =>
-            img.resize({ width: 32, height: 32 }).toBitmap();
-          const a = pixels(actual),
-            b = pixels(expected);
-          return (
-            a.length === b.length &&
-            a.reduce((sum, x, i) => sum + Math.abs(x - b[i]), 0) / a.length < 25
-          );
+      // Ask Windows for the associated icon outside the app's Chromium icon cache.
+      const script = `
+        $ErrorActionPreference = 'Stop'
+        Add-Type -AssemblyName System.Drawing
+        $actual = [System.Drawing.Icon]::ExtractAssociatedIcon($env:NOTE_EXE).ToBitmap()
+        $expected = [System.Drawing.Icon]::new($env:NOTE_ICO, $actual.Width, $actual.Height).ToBitmap()
+        $total = 0
+        for ($x=0; $x -lt $actual.Width; $x++) {
+          for ($y=0; $y -lt $actual.Height; $y++) {
+            $pixel=$actual.GetPixel($x,$y)
+            $ref=$expected.GetPixel($x,$y)
+            $total += [Math]::Abs([int]$pixel.A - [int]$ref.A)
+            foreach ($channel in 'R','G','B') {
+              $total += [Math]::Abs(($pixel.$channel * $pixel.A - $ref.$channel * $ref.A) / 255.0)
+            }
+          }
+        }
+        $mean = $total / (4 * $actual.Width * $actual.Height)
+        Write-Output "Windows associated icon size $($actual.Width), mean channel difference $mean"
+        if ($mean -ge 25) { throw 'Installed diary icon mismatch' }
+      `;
+      execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", script],
+        {
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            NOTE_EXE: executablePath,
+            NOTE_ICO: path.resolve("build/icon.ico"),
+          },
         },
-        path.resolve("build/icon.png"),
       );
-      assert.ok(notebook, "Windows shell must show the notebook artwork");
     }
     try {
       await page.waitForFunction(
