@@ -699,3 +699,112 @@ test("capture shortcuts persist, crop to clipboard, pin and cancel without chang
     "Ctrl + Alt + K",
   );
 });
+
+test("minimum startup size and direct text and image pins with native attachment copy", async () => {
+  expect(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getSize(),
+    ),
+  ).toEqual([390, 500]);
+  const text = "第一行\n第二行 <tag>";
+  await send(text);
+  async function pin(label) {
+    const opened = app.waitForEvent("window");
+    const button = page.getByRole("button", { name: label, exact: true });
+    await expect(button).toHaveText("🔝");
+    await button.click();
+    const floating = await opened;
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().every(
+            (w) => w.isAlwaysOnTop() && w.isVisible(),
+          ),
+        ),
+      )
+      .toBe(true);
+    return floating;
+  }
+  const note = await pin("文字贴到屏幕");
+  await expect(note.locator("#note")).toHaveText(text);
+  await note.locator("#copy").click();
+  await expect
+    .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe(text);
+  await note.locator("#close").click();
+  const png = path.resolve("build/icon.png");
+  async function sendFiles(files) {
+    await app.evaluate(({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: paths,
+      });
+    }, files);
+    await page.locator("#attach-file").click();
+    await expect(page.locator("#attachment-drafts .file-card")).toHaveCount(
+      files.length,
+    );
+    await page.locator("#send").click();
+    await expect(page.locator("#attachment-drafts")).toBeHidden();
+  }
+  await sendFiles([png]);
+  const picture = await pin("图片贴到屏幕");
+  await expect(picture.locator("#picture")).toHaveJSProperty("complete", true);
+  await expect
+    .poll(() => picture.locator("#picture").evaluate((el) => el.naturalWidth))
+    .toBeGreaterThan(0);
+  await picture.locator("#close").click();
+  const copy = page
+    .getByRole("button", { name: "复制这条记录", exact: true })
+    .last();
+  await app.evaluate(({ clipboard }) => clipboard.writeText("before"));
+  await copy.click();
+  await expect
+    .poll(() =>
+      app.evaluate(async ({ clipboard }) =>
+        (await clipboard.read()).some((item) =>
+          item.types.includes("image/png"),
+        ),
+      ),
+    )
+    .toBe(true);
+  const file = path.join(root, "测试 $'文件.txt");
+  fs.writeFileSync(file, "document bytes");
+  await sendFiles([file, png]);
+  await copy.click();
+  await expect(page.locator("#toast")).toHaveText("已复制", { timeout: 15000 });
+  const paths =
+    process.platform === "darwin"
+      ? execFileSync(
+          "swift",
+          [
+            "-e",
+            "import AppKit; for case let url as URL in NSPasteboard.general.readObjects(forClasses:[NSURL.self]) ?? [] { print(url.path) }",
+          ],
+          { encoding: "utf8" },
+        )
+          .trim()
+          .split("\n")
+      : JSON.parse(
+          execFileSync(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-STA",
+              "-Command",
+              "[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Add-Type -AssemblyName System.Windows.Forms; ConvertTo-Json -InputObject @([System.Windows.Forms.Clipboard]::GetFileDropList())",
+            ],
+            { encoding: "utf8" },
+          ),
+        );
+  expect(paths).toHaveLength(2);
+  expect(fs.readFileSync(paths[0], "utf8")).toBe("document bytes");
+  expect(fs.readFileSync(paths[1]).equals(fs.readFileSync(png))).toBe(true);
+  fs.unlinkSync(paths[0]);
+  await app.evaluate(({ clipboard }) => clipboard.writeText("keep"));
+  await copy.click();
+  await expect(page.locator("#toast")).not.toHaveText("已复制");
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
+    "keep",
+  );
+});

@@ -1,7 +1,7 @@
 {
   "name": "suishi-suiji",
   "productName": "随时 · 随记",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "随时 · 随记：置顶的聊天式桌面记事本，随时记录，自动保存。",
   "author": "Lemer-Ackerman",
   "private": true,
@@ -13,7 +13,10 @@
     "test:e2e": "playwright test",
     "check": "node scripts/check.cjs",
     "pack:mac": "electron-builder --mac --publish never",
-    "pack:win": "electron-builder --win --x64 --publish never"
+    "pack:win": "electron-builder --win --x64 --publish never",
+    "prepack:mac": "node scripts/build-clipboard.cjs",
+    "pretest:e2e": "node scripts/build-clipboard.cjs",
+    "prestart": "node scripts/build-clipboard.cjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
@@ -54,7 +57,13 @@
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extraResources": [
+        {
+          "from": "dist/file-clipboard",
+          "to": "file-clipboard"
+        }
+      ]
     },
     "win": {
       "target": [

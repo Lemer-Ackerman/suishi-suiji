@@ -163,6 +163,16 @@ function askDelete(entry) {
   $("delete-dialog").showModal();
   $("cancel-delete").focus();
 }
+function pinButton(action, payload, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.className = "icon-button quick-pin";
+  button.textContent = "🔝";
+  button.onclick = () => call(action, payload).catch(() => {});
+  return button;
+}
 function renderMessages() {
   const list = $("messages");
   list.replaceChildren();
@@ -191,14 +201,22 @@ function renderMessages() {
     const controls = document.createElement("div");
     controls.className = "message-tools";
     const copy = toolButton("copy", "复制这条记录", () =>
-      call("copy", { text: entry.text })
+      (entry.text.trim() || !entry.files?.length
+        ? call("copy", { text: entry.text })
+        : call("copy-attachments", { ids: entry.files.map((file) => file.id) })
+      )
         .then(() => toast("已复制"))
         .catch(() => {}),
     );
     const edit = toolButton("edit", "编辑这条记录", () => startEdit(entry));
     const remove = toolButton("delete", "删除这条记录", () => askDelete(entry));
     remove.classList.add("danger");
-    controls.append(copy, edit, remove);
+    controls.append(copy);
+    if (entry.text.trim())
+      controls.append(
+        pinButton("pin-text", { text: entry.text }, "文字贴到屏幕"),
+      );
+    controls.append(edit, remove);
     article.append(controls);
     list.append(article);
   }
@@ -633,6 +651,8 @@ function fileCard(file, pending = false) {
   button.onclick = () =>
     file.image ? openImage(file) : run("attachment-reveal", { id: file.id });
   card.append(button);
+  if (!pending && file.image && !file.missing)
+    card.append(pinButton("attachment-pin", { id: file.id }, "图片贴到屏幕"));
   if (pending) {
     const remove = document.createElement("button");
     remove.type = "button";

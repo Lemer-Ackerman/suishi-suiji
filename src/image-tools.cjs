@@ -61,13 +61,13 @@ async function recognize(image) {
     recognizing = false;
   }
 }
-function createPin(image, name) {
+function createPin(image, name, text) {
   if (pins.size >= 12)
     throw new Error("最多同时显示 12 张贴图，请先关闭一张。");
   const area = screen.getDisplayNearestPoint(
     screen.getCursorScreenPoint(),
   ).workArea;
-  const size = image.getSize(),
+  const size = image?.getSize() ?? { width: 340, height: 190 },
     scale = Math.min(1, 640 / size.width, (area.height - 140) / size.height);
   const width = Math.min(
     area.width,
@@ -95,7 +95,7 @@ function createPin(image, name) {
     },
   });
   const id = win.webContents.id;
-  pins.set(id, { win, image, name });
+  pins.set(id, { win, image, name, text });
   win.setAlwaysOnTop(true, "floating");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -118,13 +118,18 @@ function setupPins() {
       return { ok: false, error: "不允许的请求。" };
     try {
       if (action === "load")
-        return { ok: true, name: pin.name, image: pin.image.toDataURL() };
+        return {
+          ok: true,
+          name: pin.name,
+          image: pin.image?.toDataURL(),
+          text: pin.text,
+        };
       if (action === "close") {
         pin.win.close();
         return { ok: true };
       }
-      if (action === "copy-image") await writeImage(pin.image);
-      else if (action === "ocr")
+      if (action === "copy-image" && pin.image) await writeImage(pin.image);
+      else if (action === "ocr" && pin.image)
         return { ok: true, text: await recognize(pin.image) };
       else if (
         action === "copy-text" &&

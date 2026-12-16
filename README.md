@@ -97,3 +97,11 @@ GitHub Actions 在 Windows、macOS 各自执行真实桌面集成测试并打包
 参考：[Electron 全局快捷键](https://www.electronjs.org/docs/latest/api/global-shortcut)、[Electron 安全建议](https://www.electronjs.org/docs/latest/tutorial/security)、[跨平台打包](https://www.electron.build/docs/features/multi-platform-build/)。
 
 MIT License.
+
+### 快速贴到屏幕与复制附件
+
+启动窗口默认为最小尺寸 390 × 500，可手动放大。聊天记录下方的 🔝 可将文字贴为独立便签，图片卡片右下角的 🔝 可单独贴出图片。贴窗保留点击当时的内容，隐藏主窗口不影响贴窗，退出应用会关闭贴窗。
+
+单条复制优先复制文字。只有一张图片时直接复制图像，只有文件或包含多个附件时复制文件列表，可粘贴到访达或资源管理器。文件列表引用本地附件副本，粘贴前请保留这些文件。
+
+macOS 开发与打包需安装 Xcode 命令行工具。npm start、npm run test:e2e 和 npm run pack:mac 会先编译通用架构的文件剪贴板辅助程序。

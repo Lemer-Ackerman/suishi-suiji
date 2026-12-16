@@ -689,3 +689,18 @@ dialog p {
 .shortcut-field {
   margin-bottom: 12px;
 }
+
+.quick-pin {
+  font-size: 15px;
+  line-height: 1;
+}
+.file-card .quick-pin {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  background: #fffffc;
+  border: 1px solid #dce5d6;
+}
+.file-card:has(.quick-pin) .file-name {
+  max-width: calc(100% - 35px);
+}

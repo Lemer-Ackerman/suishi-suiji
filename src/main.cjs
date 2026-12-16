@@ -293,8 +293,8 @@ function updateTray() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    width: 540,
-    height: 740,
+    width: 390,
+    height: 500,
     minWidth: 390,
     minHeight: 500,
     show: false,
@@ -562,6 +562,27 @@ else {
                 },
               };
             }
+            case "copy-attachments": {
+              const ids = attachmentIds(payload.ids);
+              if (!ids.length) throw new Error("没有可复制的附件。");
+              if (ids.length === 1 && attachments.info(ids[0]).image) {
+                await imageClipboard.writeImage(attachments.image(ids[0]));
+              } else {
+                await require("./file-clipboard.cjs").writeFiles(
+                  ids.map((id) => attachments.file(id)),
+                );
+              }
+              return { ok: true };
+            }
+            case "pin-text":
+              if (
+                typeof payload.text !== "string" ||
+                !payload.text.trim() ||
+                Buffer.byteLength(payload.text) > MAX_BYTES
+              )
+                throw new Error("文字为空或过长。");
+              createPin(null, "文字便签", payload.text);
+              return { ok: true };
             case "attachment-reveal":
               shell.showItemInFolder(attachments.file(payload.id));
               return { ok: true };

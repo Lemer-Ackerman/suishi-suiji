@@ -54,6 +54,20 @@ call("load")
   .then((r) => {
     document.title = "贴图 · " + r.name;
     $("name").textContent = r.name;
-    $("picture").src = r.image;
+    if (r.image) {
+      $("picture").src = r.image;
+      return;
+    }
+    $("picture").remove();
+    for (const id of ["ocr", "minus", "plus"]) $(id).hidden = true;
+    $("note").hidden = false;
+    $("note").textContent = r.text;
+    $("copy").title = "复制文字";
+    $("copy").setAttribute("aria-label", "复制文字");
+    $("copy").onclick = () =>
+      call("copy-text", { text: r.text })
+        .then(() => status("文字已复制"))
+        .catch((e) => status(e.message));
+    $("close").setAttribute("aria-label", "关闭便签");
   })
   .catch((e) => status(e.message));
