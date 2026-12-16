@@ -821,3 +821,47 @@ test("minimum startup size and direct text and image pins with native attachment
     "keep",
   );
 });
+
+test("Markdown renders safely in chat and pins while editing, copying and restarting preserve source", async () => {
+  const source = [
+    "# 今日计划",
+    "## 会议",
+    "### 行动项",
+    "请**务必确认**",
+    "- 第一项",
+    "- 第二项",
+    "",
+    "<img src=x onerror=alert(1)>",
+    "![图片](file:///secret.png)",
+  ].join("\n");
+  await send(source);
+  const bubble = page.locator(".bubble");
+  await expect(bubble.locator("h1")).toHaveText("今日计划");
+  await expect(bubble.locator("h2")).toHaveText("会议");
+  await expect(bubble.locator("h3")).toHaveText("行动项");
+  await expect(bubble.locator("strong")).toHaveText("务必确认");
+  await expect(bubble.locator("li")).toHaveCount(2);
+  await expect(bubble.locator("img,script,a")).toHaveCount(0);
+  await expect(bubble).toContainText("<img src=x");
+  await page.getByLabel("复制这条记录", { exact: true }).click();
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(
+    source,
+  );
+  const opened = app.waitForEvent("window");
+  await page.getByLabel("文字贴到屏幕").click();
+  const pin = await opened;
+  await expect(pin.locator("#note h2")).toHaveText("会议");
+  await pin.locator("#close").click();
+  await page.getByLabel("编辑这条记录", { exact: true }).click();
+  await expect(page.locator("#edit-text")).toHaveValue(source);
+  await page.locator("#edit-text").fill(source + "\n\n**完成**");
+  await page.locator("#save-edit").click();
+  await expect(bubble.locator("strong").last()).toHaveText("完成");
+  await app.close();
+  app = null;
+  await launch();
+  await expect(page.locator(".bubble strong")).toHaveCount(2);
+  expect(readEntries(path.join(root, "notes", "2026-11-18.txt"))).toEqual([
+    source + "\n\n**完成**",
+  ]);
+});

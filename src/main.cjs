@@ -430,7 +430,14 @@ else {
       if (!shortcutActive)
         lastError = "快捷键被占用，请在设置中更换；也可从托盘打开窗口。";
       const icon = nativeImage
-        .createFromPath(path.join(__dirname, "../build/tray.png"))
+        .createFromPath(
+          path.join(
+            __dirname,
+            process.platform === "win32"
+              ? "../build/icon.png"
+              : "../build/tray.png",
+          ),
+        )
         .resize({ width: 18, height: 18 });
       if (process.platform === "darwin") icon.setTemplateImage(true);
       tray = new Tray(icon);

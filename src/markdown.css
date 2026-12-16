@@ -1,0 +1,64 @@
+.markdown:is(.bubble, #note) {
+  white-space: normal;
+  min-width: 0;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0.85em 0 0.35em;
+}
+.markdown h1 {
+  font-size: 1.55em;
+}
+.markdown h2 {
+  font-size: 1.32em;
+}
+.markdown h3 {
+  font-size: 1.13em;
+}
+.markdown strong {
+  font-weight: 700;
+}
+.markdown :is(p, ol, ul, pre, blockquote, table) {
+  margin: 0.55em 0;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.markdown blockquote {
+  border-left: 3px solid #95aa8c;
+  padding-left: 0.75em;
+}
+.markdown code {
+  font:
+    0.92em ui-monospace,
+    monospace;
+  background: #35422e10;
+  padding: 0.1em 0.25em;
+  border-radius: 4px;
+}
+.markdown pre {
+  white-space: pre-wrap;
+  background: #35422e0c;
+  padding: 0.65em;
+  border-radius: 6px;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.markdown :is(th, td) {
+  padding: 0.3em 0.55em;
+  border: 1px solid #aebfa6;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}

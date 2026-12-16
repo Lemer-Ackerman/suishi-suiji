@@ -9,6 +9,7 @@
     />
     <title>随时 · 随记</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="markdown.css" />
   </head>
   <body>
     <header class="titlebar">
@@ -255,6 +256,8 @@
       <button id="quit" class="text-button danger">退出随时 · 随记</button>
     </dialog>
     <div id="toast" role="status" hidden></div>
+    <script src="../node_modules/markdown-it/dist/browser/markdown-it.umd.min.js"></script>
+    <script src="markdown.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

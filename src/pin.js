@@ -61,7 +61,7 @@ call("load")
     $("picture").remove();
     for (const id of ["ocr", "minus", "plus"]) $(id).hidden = true;
     $("note").hidden = false;
-    $("note").textContent = r.text;
+    renderNote($("note"), r.text);
     $("copy").title = "复制文字";
     $("copy").setAttribute("aria-label", "复制文字");
     $("copy").onclick = () =>

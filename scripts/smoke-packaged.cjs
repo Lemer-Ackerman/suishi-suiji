@@ -15,6 +15,9 @@ const { parseEntries } = require("../src/entries.cjs");
     const setup = fs
       .readdirSync("dist")
       .find((name) => name.endsWith("-setup.exe"));
+    const portable = fs
+      .readdirSync("dist")
+      .find((name) => name.endsWith("-portable.exe"));
     const install = path.join(os.tmpdir(), "DaynoteInstalledSmoke");
     execFileSync(path.resolve("dist", setup), ["/S", `/D=${install}`], {
       timeout: 120000,
@@ -24,6 +27,25 @@ const { parseEntries } = require("../src/entries.cjs");
       fs.existsSync(executablePath),
       "Installer must produce the executable",
     );
+    // Compare real embedded icon data with the notebook artwork, not the file name.
+    const ico = fs.readFileSync("build/icon.ico");
+    const images = [];
+    for (let i = 0; i < ico.readUInt16LE(4); i++) {
+      const entry = 6 + 16 * i,
+        offset = ico.readUInt32LE(entry + 12);
+      images.push(ico.subarray(offset, offset + ico.readUInt32LE(entry + 8)));
+    }
+    for (const exe of [
+      executablePath,
+      path.resolve("dist", setup),
+      path.resolve("dist", portable),
+    ]) {
+      const bytes = fs.readFileSync(exe);
+      assert.ok(
+        images.some((image) => bytes.includes(image)),
+        "Missing notebook icon in " + path.basename(exe),
+      );
+    }
   } else {
     const folder = process.arch === "arm64" ? "mac-arm64" : "mac";
     executablePath = path.resolve(
@@ -132,6 +154,10 @@ const { parseEntries } = require("../src/entries.cjs");
       document.querySelector("#settings-status").textContent.includes("已关闭"),
     );
     await page.locator("#close-settings").click();
+    await page.locator("#editor").fill("# 标题\n**加粗**");
+    await page.locator("#send").click();
+    await expect(page.locator(".bubble h1")).toHaveText("标题");
+    await expect(page.locator(".bubble strong")).toHaveText("加粗");
     const imageData = await page.evaluate(() => {
       const c = document.createElement("canvas");
       c.width = 900;

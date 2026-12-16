@@ -191,7 +191,7 @@ function renderMessages() {
     }
     const bubble = document.createElement("div");
     bubble.className = "bubble";
-    bubble.textContent = entry.text;
+    renderNote(bubble, entry.text);
     if (entry.text) article.append(bubble);
     const soloImage =
       !entry.text.trim() &&
